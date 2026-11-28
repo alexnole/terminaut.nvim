@@ -228,3 +228,42 @@ describe("terminal sidebar winbar", function()
     end)
   end
 end)
+
+describe("terminal sidebar focus", function()
+  for _, target_name in ipairs({ "editor", "terminal" }) do
+    it("lets a click focus the " .. target_name .. " after returning to Neovim", function()
+      with_terminal(true, function(job, channel, eval)
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+        local panel = eval("vim.api.nvim_get_current_win()")
+        local editor = eval("_G.test_editor")
+        vim.rpcrequest(channel, "nvim_exec_lua", [[
+          vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(_G.test_editor), 0, -1, false,
+            { "first line", "second line", "third line", "fourth line" })
+        ]], {})
+        local sidebar = eval([[(function()
+          for _, win in ipairs(vim.api.nvim_list_wins()) do
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+          end
+        end)()]])
+        vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
+        vim.fn.chansend(job, "\27[O\27[I")
+        local target = target_name == "editor" and editor or panel
+        local pos = eval(("vim.fn.win_screenpos(%d)"):format(target))
+        local x, y = pos[2] + 8, pos[1] + 2
+        mouse(job, x, y, false)
+        mouse(job, x, y, true)
+        vim.wait(100)
+        assert.is_true(vim.wait(3000, function()
+          return eval(("vim.api.nvim_get_current_win() == %d"):format(target))
+        end, 20))
+        if target_name == "editor" then
+          assert.are.equal(3, eval("vim.api.nvim_win_get_cursor(0)[1]"))
+        else
+          assert.is_true(vim.wait(3000, function()
+            return eval('vim.api.nvim_get_mode().mode == "t"')
+          end, 20))
+        end
+      end)
+    end)
+  end
+end)
