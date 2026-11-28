@@ -1,0 +1,106 @@
+---@module "luassert"
+
+local term = require("termorph")
+local ui = require("termorph.ui")
+local helpers = require("helpers")
+
+describe("terminal panel", function()
+  local editor, original_opts, getmousepos
+  before_each(function()
+    editor = vim.api.nvim_get_current_win()
+    original_opts = {
+      number = vim.wo.number,
+      relativenumber = vim.wo.relativenumber,
+      list = vim.wo.list,
+    }
+    getmousepos = vim.fn.getmousepos
+    assert(term.setup({ shell = { "sh" }, auto_insert = false }))
+  end)
+  after_each(function()
+    vim.fn.getmousepos = getmousepos
+    helpers.cleanup()
+    if vim.api.nvim_win_is_valid(editor) then
+      vim.wo[editor].number = original_opts.number
+      vim.wo[editor].relativenumber = original_opts.relativenumber
+      vim.wo[editor].list = original_opts.list
+    end
+  end)
+
+  it("shows a themed winbar only for a single terminal", function()
+    local id = assert(term.create(nil, { name = "shell" }))
+    local panel = vim.api.nvim_get_current_win()
+    local winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, {
+      winid = panel,
+      use_winbar = true,
+      highlights = true,
+    })
+    assert.is_truthy(winbar.str:find(" shell  ", 1, true))
+    local title = false
+    for _, highlight in ipairs(winbar.highlights) do
+      title = title or highlight.group == "Title"
+    end
+    assert.is_true(title)
+    assert.is_nil(helpers.sidebar())
+    assert(term.rename(id, "100% shell"))
+    winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, { winid = panel, use_winbar = true })
+    assert.is_truthy(winbar.str:find("100% shell", 1, true))
+    assert(term.create())
+    assert.is_truthy(helpers.sidebar())
+    assert.are.equal("", vim.wo[panel].winbar)
+    assert(term.close(term.current()))
+    assert.is_nil(helpers.sidebar())
+    assert.is_truthy(vim.wo[panel].winbar:find("", 1, true))
+  end)
+
+  it("creates a terminal from the winbar callback", function()
+    assert(term.create())
+    ui.new_terminal(0, 1, "r")
+    vim.wait(20)
+    assert.are.equal(1, #term.list())
+    ui.new_terminal(0, 1, "l")
+    assert.is_true(vim.wait(1000, function()
+      return #term.list() == 2
+    end))
+    assert.is_truthy(helpers.sidebar())
+  end)
+
+  it("preserves editor options while removing terminal gutters", function()
+    vim.wo.number, vim.wo.relativenumber, vim.wo.list = true, true, true
+    assert(term.create())
+    assert.is_false(vim.wo.number)
+    assert.is_false(vim.wo.relativenumber)
+    assert.is_false(vim.wo.list)
+    assert.are.equal("no", vim.wo.signcolumn)
+    assert.are.equal("0", vim.wo.foldcolumn)
+    assert.are.equal("", vim.wo.statuscolumn)
+    assert.is_true(vim.wo[editor].number)
+    assert.is_true(vim.wo[editor].relativenumber)
+    assert.is_true(vim.wo[editor].list)
+  end)
+
+  it("selects terminals with sidebar keyboard and mouse callbacks", function()
+    local first = assert(term.create())
+    local second = assert(term.create())
+    local sidebar = assert(helpers.sidebar())
+    local buf = vim.api.nvim_win_get_buf(sidebar)
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+    assert(helpers.mapping(buf, "n", "<CR>"))()
+    assert.are.equal(first, term.current())
+    vim.fn.getmousepos = function() return { winid = sidebar, line = 2 } end
+    assert(helpers.mapping(buf, "n", "<LeftMouse>"))()
+    vim.fn.getmousepos = getmousepos
+    assert.are.equal(second, term.current())
+  end)
+
+  it("hides the panel when the sidebar is closed externally", function()
+    assert(term.create())
+    assert(term.create())
+    local panel = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_close(assert(helpers.sidebar()), true)
+    assert.is_true(vim.wait(1000, function()
+      return not vim.api.nvim_win_is_valid(panel)
+    end))
+    assert(term.show())
+    assert.is_truthy(helpers.sidebar())
+  end)
+end)
