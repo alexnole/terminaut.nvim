@@ -5,8 +5,6 @@ lua_versions:
 globals:
   vim:
     any: true
-  Snacks:
-    any: true
   jit:
     any: true
   assert:
