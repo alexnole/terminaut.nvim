@@ -45,7 +45,15 @@ describe("terminal panel", function()
     winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, { winid = panel, use_winbar = true })
     assert.is_truthy(winbar.str:find("100% shell", 1, true))
     assert(term.create())
-    assert.is_truthy(helpers.sidebar())
+    local sidebar = assert(helpers.sidebar())
+    local sidebar_title = vim.api.nvim_eval_statusline(vim.wo[sidebar].winbar, {
+      winid = sidebar,
+      use_winbar = true,
+      highlights = true,
+    })
+    assert.is_truthy(sidebar_title.str:find("Terminals", 1, true))
+    assert.are.equal("Title", sidebar_title.highlights[1].group)
+    assert.are.equal(2, vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(sidebar)))
     assert.are.equal("", vim.wo[panel].winbar)
     assert(term.close(term.current()))
     assert.is_nil(helpers.sidebar())

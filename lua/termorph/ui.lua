@@ -176,6 +176,7 @@ create_sidebar = function()
   sidebar = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(sidebar, sidebar_buf)
   clean_window(sidebar)
+  vim.wo[sidebar].winbar = "%#Title# Terminals%*"
   vim.wo[sidebar].wrap = false
   vim.wo[sidebar].winfixwidth = true
   Keys.setup_sidebar(sidebar_buf, sidebar, select_line)
