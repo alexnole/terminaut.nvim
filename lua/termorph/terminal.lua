@@ -1,0 +1,282 @@
+local M = {}
+
+---@class termorph.Terminal
+---@field id integer
+---@field name string
+---@field buf integer
+---@field job integer
+---@field exited boolean
+---@field status? integer
+
+---@type table<integer, termorph.Terminal>
+local terminals = {}
+local order = {}
+local identities = {}
+local next_id = 0
+local on_change = function() end
+M.current = nil
+
+---@param callback fun(event: "changed"|"selected")
+function M.on_change(callback)
+  on_change = callback
+end
+
+local function refresh()
+  on_change("changed")
+end
+
+---@param id integer
+---@return string
+local function unknown_terminal(id)
+  return ("unknown terminal id %s"):format(tostring(id))
+end
+
+local function index_of(id)
+  for i, value in ipairs(order) do
+    if value == id then
+      return i
+    end
+  end
+end
+
+local function valid_name(name)
+  if type(name) ~= "string" or not name:match("%S") then
+    return nil, "name must not be empty"
+  end
+  if name:find("[\r\n]") then
+    return nil, "name must be a single line"
+  end
+  return true
+end
+
+---@param terminal termorph.Terminal
+local function delete_buffer(terminal)
+  if vim.api.nvim_buf_is_valid(terminal.buf) then
+    vim.api.nvim_buf_delete(terminal.buf, { force = true })
+  end
+end
+
+---@return termorph.Terminal[]
+function M.list()
+  local ret = {}
+  for _, id in ipairs(order) do
+    ret[#ret + 1] = vim.deepcopy(terminals[id])
+  end
+  return ret
+end
+
+function M.get(id)
+  return terminals[id]
+end
+
+---@param cmd? string|string[]
+---@param opts? termorph.CreateOpts
+local function identity(cmd, opts)
+  opts = opts or {}
+  return {
+    cmd = type(cmd) == "table" and vim.deepcopy(cmd) or { cmd },
+    cwd = opts.cwd or vim.fn.getcwd(0),
+    env = vim.deepcopy(opts.env),
+    count = opts.count or vim.v.count1,
+  }
+end
+
+---@param cmd? string|string[]
+---@param opts? termorph.CreateOpts
+---@return termorph.Terminal?
+function M.find(cmd, opts)
+  local wanted = identity(cmd, opts)
+  for _, id in ipairs(order) do
+    if vim.deep_equal(identities[id], wanted) then
+      return terminals[id]
+    end
+  end
+end
+
+---@param terminal termorph.Terminal
+---@param opts termorph.CreateOpts
+local function setup_autoinsert(terminal, opts)
+  vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
+    buffer = terminal.buf,
+    callback = function()
+      local win = vim.api.nvim_get_current_win()
+      vim.schedule(function()
+        local auto_insert = opts.auto_insert
+        if auto_insert == nil then
+          auto_insert = require("termorph.config").opts.auto_insert
+        end
+        if auto_insert
+          and terminals[terminal.id] == terminal
+          and not terminal.exited
+          and vim.api.nvim_get_current_win() == win
+          and vim.api.nvim_get_current_buf() == terminal.buf
+          and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
+        then
+          vim.cmd.startinsert()
+        end
+      end)
+    end,
+  })
+end
+
+---@param terminal termorph.Terminal
+---@param previous? integer
+local function rollback(terminal, previous)
+  M.remove(terminal.id)
+  M.current = previous
+  if terminal.job > 0 then
+    pcall(vim.fn.jobstop, terminal.job)
+  end
+  delete_buffer(terminal)
+end
+
+---@param terminal termorph.Terminal
+---@param auto_close boolean
+---@param status integer
+local function handle_exit(terminal, auto_close, status)
+  if not terminals[terminal.id] then
+    return
+  end
+  terminal.exited = true
+  terminal.status = status
+  if auto_close then
+    M.close(terminal.id)
+    return
+  end
+  refresh()
+end
+
+---@param cmd? string|string[]
+---@param opts? termorph.CreateOpts
+---@return integer? id
+---@return string? err
+function M.create(cmd, opts)
+  local Config = require("termorph.config")
+  opts = vim.deepcopy(opts or {})
+  local key = identity(cmd, opts)
+  if opts.auto_close == nil then
+    opts.auto_close = Config.opts.auto_close
+  end
+  local id = next_id + 1
+  local name = opts.name
+  if name == nil then
+    local shell = Config.opts.shell or vim.o.shell
+    shell = type(shell) == "table" and shell[1] or shell:match("^%s*(%S+)")
+    name = vim.fn.fnamemodify(shell, ":t")
+  end
+  local valid, err = valid_name(name)
+  if not valid then
+    return nil, err
+  end
+  next_id = id
+  local previous = M.current
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "hide"
+  local terminal = { id = id, name = name, buf = buf, job = 0, exited = false }
+  terminals[id] = terminal
+  identities[id] = key
+  order[#order + 1] = id
+  M.current = id
+
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    buffer = buf,
+    once = true,
+    callback = function()
+      if terminals[id] then
+        M.remove(id)
+        vim.schedule(refresh)
+      end
+    end,
+  })
+  local ok, job = pcall(vim.api.nvim_buf_call, buf, function()
+    return vim.fn.jobstart(cmd or Config.opts.shell or vim.o.shell, {
+      term = true,
+      cwd = opts.cwd,
+      env = opts.env,
+      on_exit = function(_, status)
+        vim.schedule(function()
+          handle_exit(terminal, opts.auto_close, status)
+        end)
+      end,
+    })
+  end)
+  if not ok or job <= 0 then
+    rollback(terminal, previous)
+    return nil, "failed to start terminal: " .. tostring(job)
+  end
+  terminal.job = job
+  setup_autoinsert(terminal, opts)
+  local keys_ok, keys_err = pcall(require("termorph.keys").setup_terminal, terminal)
+  if not keys_ok then
+    rollback(terminal, previous)
+    return nil, "failed to configure terminal keys: " .. tostring(keys_err)
+  end
+  on_change("selected")
+  return id
+end
+
+function M.select(id)
+  if not terminals[id] then
+    return nil, unknown_terminal(id)
+  end
+  M.current = id
+  on_change("selected")
+  return true
+end
+
+function M.rename(id, name)
+  local terminal = terminals[id]
+  if not terminal then
+    return nil, unknown_terminal(id)
+  end
+  local valid, err = valid_name(name)
+  if not valid then
+    return nil, err
+  end
+  terminal.name = name
+  refresh()
+  return true
+end
+
+function M.move(id, position)
+  if not terminals[id] then
+    return nil, unknown_terminal(id)
+  end
+  if type(position) ~= "number" or position % 1 ~= 0 or position < 1 or position > #order then
+    return nil, "position out of range"
+  end
+  local index = assert(index_of(id))
+  table.remove(order, index)
+  table.insert(order, position, id)
+  refresh()
+  return true
+end
+
+function M.remove(id)
+  if not terminals[id] then
+    return
+  end
+  local index = assert(index_of(id))
+  terminals[id] = nil
+  identities[id] = nil
+  table.remove(order, index)
+  if M.current == id then
+    M.current = order[math.min(index, #order)]
+  end
+end
+
+function M.close(id)
+  local terminal = terminals[id]
+  if not terminal then
+    return nil, unknown_terminal(id)
+  end
+  M.remove(id)
+  if not terminal.exited then
+    pcall(vim.fn.jobstop, terminal.job)
+  end
+  refresh()
+  delete_buffer(terminal)
+  return true
+end
+
+return M
