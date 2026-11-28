@@ -95,26 +95,32 @@ end
 
 ---@param terminal termorph.Terminal
 ---@param opts termorph.CreateOpts
+---@param win integer
+local function schedule_autoinsert(terminal, opts, win)
+  vim.schedule(function()
+    local auto_insert = opts.auto_insert
+    if auto_insert == nil then
+      auto_insert = require("termorph.config").opts.auto_insert
+    end
+    if auto_insert
+      and terminals[terminal.id] == terminal
+      and not terminal.exited
+      and vim.api.nvim_get_current_win() == win
+      and vim.api.nvim_get_current_buf() == terminal.buf
+      and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
+    then
+      vim.cmd.startinsert()
+    end
+  end)
+end
+
+---@param terminal termorph.Terminal
+---@param opts termorph.CreateOpts
 local function setup_autoinsert(terminal, opts)
   vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
     buffer = terminal.buf,
     callback = function()
-      local win = vim.api.nvim_get_current_win()
-      vim.schedule(function()
-        local auto_insert = opts.auto_insert
-        if auto_insert == nil then
-          auto_insert = require("termorph.config").opts.auto_insert
-        end
-        if auto_insert
-          and terminals[terminal.id] == terminal
-          and not terminal.exited
-          and vim.api.nvim_get_current_win() == win
-          and vim.api.nvim_get_current_buf() == terminal.buf
-          and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
-        then
-          vim.cmd.startinsert()
-        end
-      end)
+      schedule_autoinsert(terminal, opts, vim.api.nvim_get_current_win())
     end,
   })
 end
@@ -153,6 +159,7 @@ end
 function M.create(cmd, opts)
   local Config = require("termorph.config")
   opts = vim.deepcopy(opts or {})
+  local leaving_terminal = vim.api.nvim_get_mode().mode == "t"
   local key = identity(cmd, opts)
   if opts.auto_close == nil then
     opts.auto_close = Config.opts.auto_close
@@ -212,6 +219,13 @@ function M.create(cmd, opts)
     return nil, "failed to configure terminal keys: " .. tostring(keys_err)
   end
   on_change("selected")
+  if leaving_terminal then
+    local win = vim.api.nvim_get_current_win()
+    -- Let the previous terminal finish leaving terminal mode first.
+    vim.defer_fn(function()
+      schedule_autoinsert(terminal, opts, win)
+    end, 10)
+  end
   return id
 end
 

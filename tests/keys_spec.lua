@@ -73,6 +73,79 @@ describe("terminal keymaps", function()
     end
   end)
 
+  it("enters terminal mode after the winbar creates a terminal", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = xpcall(function()
+      child.lua([[
+        vim.o.mouse = "a"
+        assert(require("termorph").setup({ shell = { "sh" }, auto_insert = true }))
+        assert(require("termorph").create())
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.lua([[vim.cmd.stopinsert(); require("termorph.ui").new_terminal(0, 1, "l")]])
+      local entered = vim.wait(1000, function()
+        return child.lua_get([[#require("termorph").list() == 2 and vim.api.nvim_get_mode().mode == "t"]])
+      end, 10)
+      if not entered then
+        error(vim.inspect(child.lua_get([[{ count = #require("termorph").list(), mode = vim.api.nvim_get_mode().mode }]])))
+      end
+    end, debug.traceback)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("respects disabled auto-insert when creating from the winbar", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = pcall(function()
+      child.lua([[
+        assert(require("termorph").setup({ shell = { "sh" }, auto_insert = false }))
+        assert(require("termorph").create())
+        require("termorph.ui").new_terminal(0, 1, "l")
+      ]])
+      assert.is_true(vim.wait(1000, function()
+        return child.lua_get([[#require("termorph").list() == 2]])
+      end, 10))
+      vim.wait(40)
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("does not steal focus after creating from the winbar", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = pcall(function()
+      child.lua([[
+        assert(require("termorph").setup({ shell = { "sh" }, auto_insert = true }))
+        _G.editor = vim.api.nvim_get_current_win()
+        assert(require("termorph").create())
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.lua([[
+        vim.cmd.stopinsert()
+        require("termorph.ui").new_terminal(0, 1, "l")
+        vim.schedule(function() vim.api.nvim_set_current_win(_G.editor) end)
+      ]])
+      assert.is_true(vim.wait(1000, function()
+        return child.lua_get([[#require("termorph").list() == 2]])
+      end, 10))
+      vim.wait(40)
+      assert.is_true(child.lua_get([[vim.api.nvim_get_current_win() == _G.editor]]))
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
   it("supports default and legacy mappings", function()
     assert(term.setup({ shell = { "sh" }, keys = { hide = { "x" }, custom = { "z", function() end, mode = "n" } } }))
     assert(term.create())
