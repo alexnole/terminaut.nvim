@@ -3,8 +3,10 @@ local Terminal = require("termorph.terminal")
 local Keys = require("termorph.keys")
 
 local M = {}
-local panel, sidebar, sidebar_buf
+local panel, sidebar, sidebar_buf, editor
 local hiding = false
+local restoring_panel = false
+local focus_generation = 0
 local create_sidebar, watch_windows
 
 local function valid(win)
@@ -96,11 +98,71 @@ function M.refresh()
 end
 
 local function create_panel()
+  editor = vim.api.nvim_get_current_win()
   vim.cmd("botright " .. Config.opts.height .. "split")
   panel = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(panel, Terminal.get(Terminal.current).buf)
   clean_window(panel)
   vim.wo[panel].list = false
+end
+
+local function editor_window(file)
+  local windows = vim.api.nvim_tabpage_list_wins(0)
+  for _, win in ipairs(windows) do
+    if win ~= panel and win ~= sidebar and vim.api.nvim_win_get_config(win).relative == ""
+      and vim.api.nvim_win_get_buf(win) == file
+    then
+      return win
+    end
+  end
+  if valid(editor) and vim.api.nvim_win_get_tabpage(editor) == vim.api.nvim_get_current_tabpage()
+    and vim.api.nvim_win_get_config(editor).relative == ""
+    and vim.bo[vim.api.nvim_win_get_buf(editor)].buftype == ""
+  then
+    return editor
+  end
+  for _, win in ipairs(windows) do
+    if win ~= panel and win ~= sidebar and vim.api.nvim_win_get_config(win).relative == ""
+      and vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ""
+    then
+      return win
+    end
+  end
+end
+
+local function restore_panel()
+  if restoring_panel or hiding or not valid(panel) or vim.api.nvim_get_current_win() ~= panel then
+    return
+  end
+  local current = Terminal.get(Terminal.current)
+  local file = vim.api.nvim_win_get_buf(panel)
+  if not current or file == current.buf then
+    return
+  end
+
+  restoring_panel = true
+  local target = editor_window(file)
+  vim.api.nvim_win_set_buf(panel, current.buf)
+  local moved = target and (vim.api.nvim_win_get_buf(target) == file or pcall(vim.api.nvim_win_set_buf, target, file))
+  if not moved then
+    vim.api.nvim_win_call(panel, function()
+      vim.cmd("aboveleft split")
+      target = vim.api.nvim_get_current_win()
+      vim.api.nvim_win_set_buf(target, file)
+    end)
+  end
+  editor = target
+  vim.api.nvim_set_current_win(target)
+  local restored_panel = panel
+  local generation = focus_generation
+  vim.schedule(function()
+    if generation == focus_generation and panel == restored_panel and valid(target)
+      and vim.api.nvim_get_current_win() == restored_panel
+    then
+      vim.api.nvim_set_current_win(target)
+    end
+  end)
+  restoring_panel = false
 end
 
 create_sidebar = function()
@@ -139,9 +201,15 @@ watch_windows = function()
       end
     end,
   })
+  vim.api.nvim_create_autocmd("BufWinEnter", {
+    group = group,
+    nested = true,
+    callback = restore_panel,
+  })
 end
 
 function M.show()
+  focus_generation = focus_generation + 1
   if not Terminal.current then
     local id, err = Terminal.create()
     if not id then
@@ -160,10 +228,11 @@ function M.show()
 end
 
 function M.hide()
+  focus_generation = focus_generation + 1
   hiding = true
   close(sidebar)
   close(panel)
-  sidebar, panel, sidebar_buf = nil, nil, nil
+  sidebar, panel, sidebar_buf, editor = nil, nil, nil, nil
   hiding = false
   return true
 end
