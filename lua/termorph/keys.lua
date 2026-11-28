@@ -192,8 +192,16 @@ function M.setup_sidebar(buf, win, select_line)
       return
     end
     vim.api.nvim_win_set_cursor(win, { mouse.line, 0 })
+  end, { buffer = buf, silent = true, desc = "Select sidebar row" })
+  vim.keymap.set("n", "<2-LeftMouse>", function()
+    local mouse = vim.fn.getmousepos()
+    if mouse.winid ~= win or mouse.line < 1 then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<2-LeftMouse>", true, false, true), "n", false)
+      return
+    end
+    vim.api.nvim_win_set_cursor(win, { mouse.line, 0 })
     select_line(true)
-  end, { buffer = buf, silent = true, desc = "Select terminal" })
+  end, { buffer = buf, silent = true, desc = "Open terminal" })
 end
 
 return M

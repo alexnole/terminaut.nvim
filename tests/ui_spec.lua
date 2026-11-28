@@ -54,6 +54,9 @@ describe("terminal panel", function()
     assert.is_truthy(sidebar_title.str:find("Terminals", 1, true))
     assert.are.equal("Title", sidebar_title.highlights[1].group)
     assert.are.equal(2, vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(sidebar)))
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(sidebar), 0, -1, false)) do
+      assert.is_nil(line:find("▸", 1, true))
+    end
     assert.are.equal("", vim.wo[panel].winbar)
     assert(term.close(term.current()))
     assert.is_nil(helpers.sidebar())
@@ -86,6 +89,33 @@ describe("terminal panel", function()
     assert.is_true(vim.wo[editor].list)
   end)
 
+  it("uses a full-width themed sidebar cursor line when CursorLine is transparent", function()
+    local names = { "CursorLine", "PmenuSel", "TermorphCursorLine" }
+    local saved = {}
+    for _, name in ipairs(names) do
+      saved[name] = vim.api.nvim_get_hl(0, { name = name, link = true })
+    end
+    local ok, err = xpcall(function()
+      vim.api.nvim_set_hl(0, "CursorLine", {})
+      vim.api.nvim_set_hl(0, "PmenuSel", { bg = 0x334455 })
+      vim.api.nvim_set_hl(0, "TermorphCursorLine", {})
+      assert(term.create())
+      assert(term.create())
+      local sidebar = assert(helpers.sidebar())
+      assert.is_true(vim.wo[sidebar].cursorline)
+      assert.are.equal("line", vim.wo[sidebar].cursorlineopt)
+      assert.are.equal("CursorLine:TermorphCursorLine", vim.wo[sidebar].winhighlight)
+      assert.are.equal(0x334455, vim.api.nvim_get_hl(0, { name = "TermorphCursorLine", link = false }).bg)
+      vim.api.nvim_set_hl(0, "CursorLine", { bg = 0x556677 })
+      vim.api.nvim_exec_autocmds("ColorScheme", {})
+      assert.are.equal(0x556677, vim.api.nvim_get_hl(0, { name = "TermorphCursorLine", link = false }).bg)
+    end, debug.traceback)
+    for _, name in ipairs(names) do
+      vim.api.nvim_set_hl(0, name, saved[name])
+    end
+    if not ok then error(err) end
+  end)
+
   it("selects terminals with sidebar keyboard and mouse callbacks", function()
     local first = assert(term.create())
     local second = assert(term.create())
@@ -96,6 +126,9 @@ describe("terminal panel", function()
     assert.are.equal(first, term.current())
     vim.fn.getmousepos = function() return { winid = sidebar, line = 2 } end
     assert(helpers.mapping(buf, "n", "<LeftMouse>"))()
+    assert.are.equal(first, term.current())
+    assert.are.equal(2, vim.api.nvim_win_get_cursor(sidebar)[1])
+    assert(helpers.mapping(buf, "n", "<2-LeftMouse>"))()
     vim.fn.getmousepos = getmousepos
     assert.are.equal(second, term.current())
   end)

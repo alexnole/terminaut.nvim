@@ -31,11 +31,21 @@ local function clean_window(win)
   wo.winbar = ""
 end
 
+local function setup_sidebar_highlight()
+  local group = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false }).bg
+    and "CursorLine" or "PmenuSel"
+  local existing = vim.api.nvim_get_hl(0, { name = "TermorphCursorLine", link = true })
+  if not next(existing) or existing.link == "CursorLine" or existing.link == "PmenuSel"
+  then
+    vim.api.nvim_set_hl(0, "TermorphCursorLine", { link = group })
+  end
+end
+
 ---@param terminal_id fun(): integer?
 local function enter_after_mouse_release(terminal_id)
   local clicked_panel = panel
   vim.on_key(function(_, typed)
-    if vim.fn.keytrans(typed or "") ~= "<LeftRelease>" then
+    if not vim.fn.keytrans(typed or ""):match("^<%d*%-?LeftRelease>$") then
       return
     end
     vim.on_key(nil, mouse_click_ns)
@@ -135,8 +145,7 @@ function M.refresh()
   end
   local lines, selected = {}, 1
   for i, terminal in ipairs(terminals) do
-    lines[i] = (terminal.id == Terminal.current and "▸ " or "  ")
-      .. terminal.name .. (terminal.exited and " [exited]" or "")
+    lines[i] = "  " .. terminal.name .. (terminal.exited and " [exited]" or "")
     if terminal.id == Terminal.current then
       selected = i
     end
@@ -226,14 +235,22 @@ create_sidebar = function()
   sidebar = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(sidebar, sidebar_buf)
   clean_window(sidebar)
+  setup_sidebar_highlight()
   vim.wo[sidebar].winbar = "%@v:lua.require'termorph.ui'.focus_sidebar@%#Title# Terminals%*%=%X"
   vim.wo[sidebar].wrap = false
+  vim.wo[sidebar].cursorline = true
+  vim.wo[sidebar].cursorlineopt = "line"
+  vim.wo[sidebar].winhighlight = "CursorLine:TermorphCursorLine"
   vim.wo[sidebar].winfixwidth = true
   Keys.setup_sidebar(sidebar_buf, sidebar, select_line)
 end
 
 watch_windows = function()
   local group = vim.api.nvim_create_augroup("termorph_ui", { clear = true })
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = group,
+    callback = setup_sidebar_highlight,
+  })
   local watched_panel = panel
   local windows = { tostring(panel) }
   if valid(sidebar) then

@@ -110,6 +110,28 @@ describe("terminal winbar mouse", function()
 end)
 
 describe("terminal sidebar mouse", function()
+  it("focuses and highlights a row on the first click from the terminal", function()
+    with_terminal(true, function(job, channel, eval)
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+      local selected = eval('require("termorph").current()')
+      local sidebar = eval([[(function()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+        end
+      end)()]])
+      local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+      local x, y = pos[2] + 1, pos[1] + 1
+      mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      assert.is_true(vim.wait(3000, function()
+        return eval(("vim.api.nvim_get_current_win() == %d"):format(sidebar))
+      end, 20))
+      assert.are.equal(1, eval(("vim.api.nvim_win_get_cursor(%d)[1]"):format(sidebar)))
+      assert.is_true(eval(("vim.wo[%d].cursorline"):format(sidebar)))
+      assert.are.equal(selected, eval('require("termorph").current()'))
+    end)
+  end)
+
   local cases = {
     { global = true, expected = true },
     { global = false, expected = false },
@@ -130,6 +152,13 @@ describe("terminal sidebar mouse", function()
         vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
         local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
         local x, y = pos[2] + 1, pos[1] + 1
+        local previous = eval('require("termorph").current()')
+        mouse(job, x, y, false)
+        mouse(job, x, y, true)
+        vim.wait(50)
+        assert.are.equal(previous, eval('require("termorph").current()'))
+        assert.are.equal(1, eval(("vim.api.nvim_win_get_cursor(%d)[1]"):format(sidebar)))
+        assert.are.equal(sidebar, eval("vim.api.nvim_get_current_win()"))
         mouse(job, x, y, false)
         assert.is_true(vim.wait(3000, function()
           return eval('require("termorph").current()') == first
@@ -163,6 +192,9 @@ describe("terminal sidebar mouse", function()
       local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
       local x, y = pos[2] + 1, pos[1] + 1
       mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      vim.wait(50)
+      mouse(job, x, y, false)
       assert.is_true(vim.wait(3000, function()
         return eval('require("termorph").current()') == first
       end, 20))
@@ -184,6 +216,9 @@ describe("terminal sidebar mouse", function()
       vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
       local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
       local x, y = pos[2] + 1, pos[1] + 1
+      mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      vim.wait(50)
       mouse(job, x, y, false)
       assert.is_true(vim.wait(3000, function()
         return eval('require("termorph").current()') == first
