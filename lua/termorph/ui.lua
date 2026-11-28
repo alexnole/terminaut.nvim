@@ -35,6 +35,22 @@ local function select_line()
   end
 end
 
+--- Create a terminal when the winbar's plus button is clicked.
+---@param _ integer
+---@param _ integer
+---@param button string
+function M.new_terminal(_, _, button)
+  if button ~= "l" then
+    return
+  end
+  vim.schedule(function()
+    local id, err = Terminal.create()
+    if not id then
+      vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" })
+    end
+  end)
+end
+
 function M.refresh()
   if not valid(panel) then
     return
@@ -55,8 +71,12 @@ function M.refresh()
       hiding = false
       watch_windows()
     end
+    local name = current.name:gsub("%%", "%%%%")
+    vim.wo[panel].winbar = "%=%#Title# " .. name
+      .. "  %@v:lua.require'termorph.ui'.new_terminal@%X%* "
     return
   end
+  vim.wo[panel].winbar = ""
   if not valid(sidebar) then
     vim.api.nvim_win_call(panel, create_sidebar)
     watch_windows()
