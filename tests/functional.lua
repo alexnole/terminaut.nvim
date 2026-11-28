@@ -22,7 +22,13 @@ local function assert_terminal_appearance()
   assert(not vim.wo[win].number and not vim.wo[win].relativenumber)
   assert(not vim.wo[win].list)
   assert(vim.wo[win].signcolumn == "no" and vim.wo[win].foldcolumn == "0")
-  assert(vim.wo[win].statuscolumn == "" and vim.wo[win].winbar == "")
+  assert(vim.wo[win].statuscolumn == "")
+  if #termorph.list() == 1 then
+    assert(vim.wo[win].winbar:find("", 1, true))
+    assert(vim.wo[win].winbar:find("", 1, true))
+  else
+    assert(vim.wo[win].winbar == "")
+  end
   assert(vim.wo[editor].number and vim.wo[editor].relativenumber)
   assert(vim.wo[editor].list)
   assert(vim.wo[editor].statuscolumn == "%l" and vim.wo[editor].winbar == "Editor")
@@ -38,6 +44,26 @@ local a = termorph.create(nil, { name = "bash" })
 assert_terminal_appearance()
 local single_panel = vim.api.nvim_get_current_win()
 assert(not find_sidebar())
+local rendered = vim.api.nvim_eval_statusline(vim.wo[single_panel].winbar, {
+  winid = single_panel,
+  use_winbar = true,
+  highlights = true,
+})
+assert(rendered.str:find(" bash  ", 1, true))
+local title_count = 0
+for _, highlight in ipairs(rendered.highlights) do
+  if highlight.group == "Title" then
+    title_count = title_count + 1
+  end
+end
+assert(title_count == 1)
+assert(termorph.rename(a, "100% shell"))
+rendered = vim.api.nvim_eval_statusline(vim.wo[single_panel].winbar, { winid = single_panel, use_winbar = true })
+assert(rendered.str:find(" 100% shell  ", 1, true))
+assert(termorph.rename(a, "bash"))
+require("termorph.ui").new_terminal(0, 1, "r")
+vim.wait(20)
+assert(#termorph.list() == 1)
 local b = termorph.create(nil, { name = "bash" })
 assert_terminal_appearance()
 assert(vim.api.nvim_get_current_win() == single_panel)
@@ -129,6 +155,17 @@ assert(vim.fn.jobwait({ second.job }, 0)[1] == -1)
 assert(not vim.api.nvim_buf_is_valid(first.buf))
 termorph.close(b)
 assert(#termorph.list() == 0)
+
+local clickable = assert(termorph.create())
+require("termorph.ui").new_terminal(0, 1, "l")
+assert(vim.wait(1000, function()
+  return #termorph.list() == 2
+end))
+assert(find_sidebar() and vim.wo[vim.api.nvim_get_current_win()].winbar == "")
+termorph.close(termorph.current())
+assert(termorph.current() == clickable and not find_sidebar())
+assert(vim.wo[vim.api.nvim_get_current_win()].winbar:find("", 1, true))
+termorph.close(clickable)
 
 assert(termorph.setup({ shell = { "/bin/sh", "-i" } }))
 local unnamed = assert(termorph.create())
