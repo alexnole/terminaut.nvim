@@ -14,7 +14,7 @@ describe("terminal panel", function()
       list = vim.wo.list,
     }
     getmousepos = vim.fn.getmousepos
-    assert(term.setup({ shell = { "sh" }, auto_insert = false }))
+    assert(term.setup({ shell = { default = { "sh" } }, auto_insert = false }))
   end)
   after_each(function()
     vim.fn.getmousepos = getmousepos
@@ -56,6 +56,7 @@ describe("terminal panel", function()
     assert.are.equal(2, vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(sidebar)))
     for _, line in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(sidebar), 0, -1, false)) do
       assert.is_nil(line:find("▸", 1, true))
+      assert.is_truthy(line:find("  ", 1, true))
     end
     assert.are.equal("", vim.wo[panel].winbar)
     assert(term.close(term.current()))
@@ -65,9 +66,6 @@ describe("terminal panel", function()
 
   it("creates a terminal from the winbar callback", function()
     assert(term.create())
-    ui.new_terminal(0, 1, "r")
-    vim.wait(20)
-    assert.are.equal(1, #term.list())
     ui.new_terminal(0, 1, "l")
     assert.is_true(vim.wait(1000, function()
       return #term.list() == 2

@@ -172,7 +172,7 @@ function M.create(cmd, opts)
   local id = next_id + 1
   local name = opts.name
   if name == nil then
-    local shell = Config.opts.shell or vim.o.shell
+    local shell = cmd or Config.opts.shell.default or vim.o.shell
     shell = type(shell) == "table" and shell[1] or shell:match("^%s*(%S+)")
     name = vim.fn.fnamemodify(shell, ":t")
   end
@@ -202,10 +202,12 @@ function M.create(cmd, opts)
     end,
   })
   local ok, job = pcall(vim.api.nvim_buf_call, buf, function()
-    return vim.fn.jobstart(cmd or Config.opts.shell or vim.o.shell, {
+    local env_opts = opts.env
+    if type(cmd) == "table" and cmd.env then env_opts = cmd.env end
+    return vim.fn.jobstart(cmd or Config.opts.shell.default or vim.o.shell, {
       term = true,
       cwd = opts.cwd,
-      env = opts.env,
+      env = env_opts,
       on_exit = function(_, status)
         vim.schedule(function()
           handle_exit(terminal, opts.auto_close, status)

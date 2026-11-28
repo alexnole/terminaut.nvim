@@ -8,7 +8,7 @@ local function with_terminal(auto_insert, test, first_override)
   local root = vim.fn.getcwd()
   local command = ('vim.o.mouse = "a"; vim.opt.rtp:prepend(%q); ' ..
     '_G.test_editor = vim.api.nvim_get_current_win(); ' ..
-    'assert(require("termorph").setup({ shell = { "sh" }, auto_insert = %s })); ' ..
+    'assert(require("termorph").setup({ shell = { default = { "sh" } }, auto_insert = %s })); ' ..
     'assert(require("termorph").create(nil, { auto_insert = %s }))')
     :format(root, tostring(auto_insert), tostring(first_override))
   local job = vim.fn.jobstart({
@@ -55,6 +55,32 @@ local function mouse(job, x, y, release)
 end
 
 describe("terminal winbar mouse", function()
+  it("opens the shell picker on a right click", function()
+    with_terminal(true, function(job, channel, eval)
+      vim.rpcrequest(channel, "nvim_exec_lua", [[
+        require("termorph").setup({ shell = {
+          detect = false, profiles = { { name = "Test shell", cmd = { "sh" } } },
+        } })
+        vim.ui.select = function(items, _, callback)
+          _G.shell_choices = items
+          _G.choose_shell = callback
+        end
+      ]], {})
+      local pos = eval("vim.fn.win_screenpos(vim.fn.win_getid())")
+      local width = eval("vim.api.nvim_win_get_width(0)")
+      local x, y = pos[2] + width - 2, pos[1]
+      vim.fn.chansend(job, ("\27[<2;%d;%dM\27[<2;%d;%dm"):format(x, y, x, y))
+      assert.is_true(vim.wait(3000, function() return eval("_G.shell_choices ~= nil") end, 20))
+      assert.are.equal("Test shell", eval("_G.shell_choices[1].name"))
+      assert.are.equal(1, eval('#require("termorph").list()'))
+      vim.rpcrequest(channel, "nvim_exec_lua", "_G.choose_shell(nil)", {})
+      assert.are.equal(1, eval('#require("termorph").list()'))
+      vim.rpcrequest(channel, "nvim_exec_lua", "_G.choose_shell(_G.shell_choices[1])", {})
+      assert.is_true(vim.wait(3000, function() return eval('#require("termorph").list() == 2') end, 20))
+      assert.are.equal("Test shell", eval('require("termorph").list()[2].name'))
+    end)
+  end)
+
   for _, auto_insert in ipairs({ true, false }) do
     it("respects auto_insert=" .. tostring(auto_insert) .. " after mouse release", function()
       with_terminal(auto_insert, function(job, _, eval)

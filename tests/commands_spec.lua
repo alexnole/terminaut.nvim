@@ -7,7 +7,7 @@ describe(":Termorph", function()
   local notify
   before_each(function()
     notify = vim.notify
-    assert(term.setup({ shell = { "sh" }, auto_insert = false }))
+    assert(term.setup({ shell = { default = { "sh" } }, auto_insert = false }))
   end)
   after_each(function()
     vim.notify = notify

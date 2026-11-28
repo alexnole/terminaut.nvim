@@ -5,7 +5,7 @@ local helpers = require("helpers")
 
 describe("terminal", function()
   before_each(function()
-    assert(term.setup({ shell = { "sh" }, auto_insert = false }))
+    assert(term.setup({ shell = { default = { "sh" } }, auto_insert = false }))
   end)
   after_each(helpers.cleanup)
 
@@ -110,7 +110,7 @@ describe("terminal", function()
   end)
 
   it("honors global auto_close and per-terminal overrides", function()
-    assert(term.setup({ shell = { "sh" }, auto_close = true }))
+    assert(term.setup({ shell = { default = { "sh" } }, auto_close = true }))
     assert(term.create({ "sh", "-c", "exit 0" }))
     assert.is_true(vim.wait(3000, function()
       return #term.list() == 0
@@ -134,12 +134,12 @@ describe("terminal", function()
 
   it("restores state after shell or key setup failures", function()
     local original = assert(term.create())
-    assert(term.setup({ shell = { "/nonexistent/termorph-shell" } }))
+    assert(term.setup({ shell = { default = { "/nonexistent/termorph-shell" } } }))
     local id, err = term.create()
     assert.is_nil(id)
     assert.is_truthy(err:match("failed to start"))
     assert.are.equal(original, term.current())
-    assert(term.setup({ shell = { "sh" } }))
+    assert(term.setup({ shell = { default = { "sh" } } }))
     local keys = require("termorph.keys")
     local setup = keys.setup_terminal
     keys.setup_terminal = function() error("simulated mapping failure") end
@@ -153,7 +153,7 @@ describe("terminal", function()
 
   it("names unnamed terminals after the configured shell", function()
     for _, shell in ipairs({ { "/bin/sh", "-i" }, "/bin/sh -i" }) do
-      assert(term.setup({ shell = shell }))
+      assert(term.setup({ shell = { default = shell } }))
       local id = assert(term.create())
       assert.are.equal("sh", term.list()[1].name)
       term.close(id)

@@ -9,7 +9,7 @@ describe("terminal keymaps", function()
   it("installs custom buffer-local mappings", function()
     local context
     assert(term.setup({
-      shell = { "sh" },
+      shell = { default = { "sh" } },
       keys = {
         q = false,
         custom = { "<F7>", function(ctx) context = ctx end, mode = "n" },
@@ -34,7 +34,7 @@ describe("terminal keymaps", function()
       child.lua([[
         local term = require("termorph")
         assert(term.setup({
-          shell = { "sh" },
+          shell = { default = { "sh" } },
           keys = {
             navigation = { "<C-l>", function()
               vim.schedule(function() vim.cmd.wincmd("l") end)
@@ -62,7 +62,7 @@ describe("terminal keymaps", function()
       child.api.nvim_set_current_win(panel)
       assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
       child.type_keys("<Esc>", "<Esc>")
-      child.lua([[assert(require("termorph").setup({ auto_insert = false, shell = { "sh" } }))]])
+      child.lua([[assert(require("termorph").setup({ auto_insert = false, shell = { default = { "sh" } } }))]])
       child.cmd("wincmd k")
       child.api.nvim_set_current_win(panel)
       assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
@@ -79,7 +79,7 @@ describe("terminal keymaps", function()
     local ok, err = xpcall(function()
       child.lua([[
         vim.o.mouse = "a"
-        assert(require("termorph").setup({ shell = { "sh" }, auto_insert = true }))
+        assert(require("termorph").setup({ shell = { default = { "sh" } }, auto_insert = true }))
         assert(require("termorph").create())
       ]])
       assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
@@ -102,7 +102,7 @@ describe("terminal keymaps", function()
     child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
     local ok, err = pcall(function()
       child.lua([[
-        assert(require("termorph").setup({ shell = { "sh" }, auto_insert = false }))
+        assert(require("termorph").setup({ shell = { default = { "sh" } }, auto_insert = false }))
         assert(require("termorph").create())
         require("termorph.ui").new_terminal(0, 1, "l")
       ]])
@@ -123,7 +123,7 @@ describe("terminal keymaps", function()
     child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
     local ok, err = pcall(function()
       child.lua([[
-        assert(require("termorph").setup({ shell = { "sh" }, auto_insert = true }))
+        assert(require("termorph").setup({ shell = { default = { "sh" } }, auto_insert = true }))
         _G.editor = vim.api.nvim_get_current_win()
         assert(require("termorph").create())
       ]])
@@ -147,7 +147,7 @@ describe("terminal keymaps", function()
   end)
 
   it("supports default and legacy mappings", function()
-    assert(term.setup({ shell = { "sh" }, keys = { hide = { "x" }, custom = { "z", function() end, mode = "n" } } }))
+    assert(term.setup({ shell = { default = { "sh" } }, keys = { hide = { "x" }, custom = { "z", function() end, mode = "n" } } }))
     assert(term.create())
     local buf = term.list()[1].buf
     assert.is_truthy(helpers.mapping(buf, "n", "x"))
@@ -163,7 +163,7 @@ describe("terminal keymaps", function()
   end)
 
   it("hides the panel without stopping the shell", function()
-    assert(term.setup({ shell = { "sh" } }))
+    assert(term.setup({ shell = { default = { "sh" } } }))
     assert(term.create())
     local terminal = term.list()[1]
     assert(helpers.mapping(terminal.buf, "n", "q"))()
@@ -177,7 +177,7 @@ describe("terminal keymaps", function()
     local ok, err = pcall(function()
       child.lua([[
         local term = require("termorph")
-        assert(term.setup({ shell = { "sh", "-c", "printf tests/keys_spec.lua" }, auto_insert = false }))
+        assert(term.setup({ shell = { default = { "sh", "-c", "printf tests/keys_spec.lua" } }, auto_insert = false }))
         _G.test_id = assert(term.create())
       ]])
       assert.is_true(child.lua_get([[vim.wait(3000, function() return require("termorph").list()[1].exited end)]]))

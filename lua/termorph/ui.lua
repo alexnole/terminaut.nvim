@@ -81,6 +81,24 @@ end
 ---@param _ integer
 ---@param button string
 function M.new_terminal(_, _, button)
+  if button == "r" then
+    vim.schedule(function()
+      local profiles = require("termorph.shells").list()
+      if #profiles == 0 then
+        vim.notify("No shell profiles available", vim.log.levels.WARN, { title = "Termorph" })
+        return
+      end
+      vim.ui.select(profiles, {
+        prompt = "Select shell",
+        format_item = function(profile) return profile.name end,
+      }, function(profile)
+        if not profile then return end
+        local id, err = Terminal.create(profile.cmd, { name = profile.name, env = profile.env })
+        if not id then vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" }) end
+      end)
+    end)
+    return
+  end
   if button ~= "l" then
     return
   end
@@ -145,7 +163,7 @@ function M.refresh()
   end
   local lines, selected = {}, 1
   for i, terminal in ipairs(terminals) do
-    lines[i] = "  " .. terminal.name .. (terminal.exited and " [exited]" or "")
+    lines[i] = "  " .. terminal.name .. (terminal.exited and " [exited]" or "")
     if terminal.id == Terminal.current then
       selected = i
     end

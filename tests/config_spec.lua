@@ -45,7 +45,7 @@ describe("config", function()
   end)
 
   it("rejects duplicate, incomplete, and invalid mappings atomically", function()
-    assert(term.setup({ shell = { "sh" } }))
+    assert(term.setup({ shell = { default = { "sh" } } }))
     local previous = config.opts
     for _, case in ipairs({
       { { duplicate = { "q", "hide" } }, "duplicate key mapping" },

@@ -16,7 +16,7 @@ end)
 ---@field auto_insert? boolean Enter terminal mode when focusing a running terminal (default: true)
 ---@field auto_close? boolean Remove terminals when their process exits (default: false)
 ---@field sidebar? { position?: "left"|"right", width?: integer } Sidebar position and width
----@field shell? string|string[] Default shell (defaults to vim.o.shell)
+---@field shell? { default?: string|string[], detect?: boolean, profiles?: { name: string, cmd?: string|string[], path?: string|string[], args?: string|string[], env?: table<string,string>, unsafe?: boolean }[] } Shell configuration
 ---@field keys? table<string, termorph.Key|string|fun(ctx:termorph.KeyContext)|false>
 
 ---@class termorph.Key
