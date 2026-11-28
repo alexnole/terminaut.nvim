@@ -1,7 +1,7 @@
 ---@module "luassert"
 
-local term = require("termorph")
-local ui = require("termorph.ui")
+local term = require("terminaut")
+local ui = require("terminaut.ui")
 local helpers = require("helpers")
 
 describe("terminal panel", function()
@@ -88,7 +88,7 @@ describe("terminal panel", function()
   end)
 
   it("uses a full-width themed sidebar cursor line when CursorLine is transparent", function()
-    local names = { "CursorLine", "PmenuSel", "TermorphCursorLine" }
+    local names = { "CursorLine", "PmenuSel", "TerminautCursorLine" }
     local saved = {}
     for _, name in ipairs(names) do
       saved[name] = vim.api.nvim_get_hl(0, { name = name, link = true })
@@ -96,17 +96,17 @@ describe("terminal panel", function()
     local ok, err = xpcall(function()
       vim.api.nvim_set_hl(0, "CursorLine", {})
       vim.api.nvim_set_hl(0, "PmenuSel", { bg = 0x334455 })
-      vim.api.nvim_set_hl(0, "TermorphCursorLine", {})
+      vim.api.nvim_set_hl(0, "TerminautCursorLine", {})
       assert(term.create())
       assert(term.create())
       local sidebar = assert(helpers.sidebar())
       assert.is_true(vim.wo[sidebar].cursorline)
       assert.are.equal("line", vim.wo[sidebar].cursorlineopt)
-      assert.are.equal("CursorLine:TermorphCursorLine", vim.wo[sidebar].winhighlight)
-      assert.are.equal(0x334455, vim.api.nvim_get_hl(0, { name = "TermorphCursorLine", link = false }).bg)
+      assert.are.equal("CursorLine:TerminautCursorLine", vim.wo[sidebar].winhighlight)
+      assert.are.equal(0x334455, vim.api.nvim_get_hl(0, { name = "TerminautCursorLine", link = false }).bg)
       vim.api.nvim_set_hl(0, "CursorLine", { bg = 0x556677 })
       vim.api.nvim_exec_autocmds("ColorScheme", {})
-      assert.are.equal(0x556677, vim.api.nvim_get_hl(0, { name = "TermorphCursorLine", link = false }).bg)
+      assert.are.equal(0x556677, vim.api.nvim_get_hl(0, { name = "TerminautCursorLine", link = false }).bg)
     end, debug.traceback)
     for _, name in ipairs(names) do
       vim.api.nvim_set_hl(0, name, saved[name])
@@ -148,7 +148,7 @@ describe("terminal panel", function()
     assert(term.create())
     local terminal = term.list()[1]
     local panel = vim.api.nvim_get_current_win()
-    local file = vim.fn.bufadd(vim.fn.fnamemodify("lua/termorph/config.lua", ":p"))
+    local file = vim.fn.bufadd(vim.fn.fnamemodify("lua/terminaut/config.lua", ":p"))
     vim.fn.bufload(file)
     vim.api.nvim_win_set_buf(panel, file)
     assert.are.equal(terminal.buf, vim.api.nvim_win_get_buf(panel))
@@ -167,7 +167,7 @@ describe("terminal panel", function()
     local terminal = term.list()[2]
     local panel = vim.api.nvim_get_current_win()
     local sidebar = assert(helpers.sidebar())
-    local file = vim.fn.bufadd(vim.fn.fnamemodify("lua/termorph/keys.lua", ":p"))
+    local file = vim.fn.bufadd(vim.fn.fnamemodify("lua/terminaut/keys.lua", ":p"))
     vim.fn.bufload(file)
     vim.cmd("buffer " .. file)
     assert.are.equal(terminal.buf, vim.api.nvim_win_get_buf(panel))

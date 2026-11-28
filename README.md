@@ -1,4 +1,4 @@
-# Termorph
+# Terminaut
 
 ## Shell profiles
 
@@ -19,7 +19,7 @@ platform's known installation locations.
 ### Configuring profiles
 
 ```lua
-require("termorph").setup({
+require("terminaut").setup({
   shell = {
     -- Used for new terminals unless a command is supplied.
     -- If omitted, Neovim's 'shell' option is used.

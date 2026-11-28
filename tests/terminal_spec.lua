@@ -1,6 +1,6 @@
 ---@module "luassert"
 
-local term = require("termorph")
+local term = require("terminaut")
 local helpers = require("helpers")
 
 describe("terminal", function()
@@ -22,9 +22,9 @@ describe("terminal", function()
 
   it("runs commands with the requested directory and environment", function()
     local result = vim.fn.tempname()
-    local id = assert(term.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMORPH_TEST" > "$TERMORPH_RESULT"' }, {
+    local id = assert(term.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, {
       cwd = "/",
-      env = { TERMORPH_TEST = "works", TERMORPH_RESULT = result },
+      env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
     }))
     assert.is_true(vim.wait(3000, function()
       return term.list()[1].exited
@@ -134,13 +134,13 @@ describe("terminal", function()
 
   it("restores state after shell or key setup failures", function()
     local original = assert(term.create())
-    assert(term.setup({ shell = { default = { "/nonexistent/termorph-shell" } } }))
+    assert(term.setup({ shell = { default = { "/nonexistent/terminaut-shell" } } }))
     local id, err = term.create()
     assert.is_nil(id)
     assert.is_truthy(err:match("failed to start"))
     assert.are.equal(original, term.current())
     assert(term.setup({ shell = { default = { "sh" } } }))
-    local keys = require("termorph.keys")
+    local keys = require("terminaut.keys")
     local setup = keys.setup_terminal
     keys.setup_terminal = function() error("simulated mapping failure") end
     id, err = term.create()
@@ -161,7 +161,7 @@ describe("terminal", function()
   end)
 
   it("distinguishes command, environment and focus from toggle", function()
-    local opts = { cwd = "/", env = { TERMORPH_ID = "one" }, count = 3 }
+    local opts = { cwd = "/", env = { TERMINAUT_ID = "one" }, count = 3 }
     assert(term.focus(nil, opts))
     local first = term.current()
     local editor = vim.fn.win_getid(vim.fn.winnr("k"))
@@ -171,7 +171,7 @@ describe("terminal", function()
     vim.api.nvim_set_current_win(editor)
     assert(term.toggle(nil, opts))
     assert.are.equal(-1, vim.fn.bufwinid(term.list()[1].buf))
-    assert(term.toggle(nil, { cwd = "/", env = { TERMORPH_ID = "two" }, count = 3 }))
+    assert(term.toggle(nil, { cwd = "/", env = { TERMINAUT_ID = "two" }, count = 3 }))
     assert(term.focus({ "sh", "-c", "exit 0" }, { cwd = "/", count = 6 }))
     assert.are.equal(3, #term.list())
   end)
@@ -194,8 +194,8 @@ describe("terminal", function()
     child.start()
     local ok, err = pcall(function()
       child.lua("vim.opt.rtp:prepend(...)", { vim.fn.getcwd() })
-      child.lua([[require("termorph.terminal")]])
-      assert.is_true(child.lua_get('package.loaded["termorph.ui"] == nil'))
+      child.lua([[require("terminaut.terminal")]])
+      assert.is_true(child.lua_get('package.loaded["terminaut.ui"] == nil'))
     end)
     child.stop()
     if not ok then

@@ -1,6 +1,6 @@
-local Config = require("termorph.config")
-local Terminal = require("termorph.terminal")
-local Keys = require("termorph.keys")
+local Config = require("terminaut.config")
+local Terminal = require("terminaut.terminal")
+local Keys = require("terminaut.keys")
 
 local M = {}
 local panel, sidebar, sidebar_buf, editor
@@ -8,7 +8,7 @@ local hiding = false
 local restoring_panel = false
 local focus_generation = 0
 local create_sidebar, watch_windows
-local mouse_click_ns = vim.api.nvim_create_namespace("termorph_mouse_click")
+local mouse_click_ns = vim.api.nvim_create_namespace("terminaut_mouse_click")
 
 local function valid(win)
   return win and vim.api.nvim_win_is_valid(win)
@@ -34,10 +34,10 @@ end
 local function setup_sidebar_highlight()
   local group = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false }).bg
     and "CursorLine" or "PmenuSel"
-  local existing = vim.api.nvim_get_hl(0, { name = "TermorphCursorLine", link = true })
+  local existing = vim.api.nvim_get_hl(0, { name = "TerminautCursorLine", link = true })
   if not next(existing) or existing.link == "CursorLine" or existing.link == "PmenuSel"
   then
-    vim.api.nvim_set_hl(0, "TermorphCursorLine", { link = group })
+    vim.api.nvim_set_hl(0, "TerminautCursorLine", { link = group })
   end
 end
 
@@ -83,9 +83,9 @@ end
 function M.new_terminal(_, _, button)
   if button == "r" then
     vim.schedule(function()
-      local profiles = require("termorph.shells").list()
+      local profiles = require("terminaut.shells").list()
       if #profiles == 0 then
-        vim.notify("No shell profiles available", vim.log.levels.WARN, { title = "Termorph" })
+        vim.notify("No shell profiles available", vim.log.levels.WARN, { title = "Terminaut" })
         return
       end
       vim.ui.select(profiles, {
@@ -94,7 +94,7 @@ function M.new_terminal(_, _, button)
       }, function(profile)
         if not profile then return end
         local id, err = Terminal.create(profile.cmd, { name = profile.name, env = profile.env })
-        if not id then vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" }) end
+        if not id then vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" }) end
       end)
     end)
     return
@@ -109,7 +109,7 @@ function M.new_terminal(_, _, button)
     created = id
     if not id then
       vim.on_key(nil, mouse_click_ns)
-      vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" })
+      vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
     end
   end)
 end
@@ -153,7 +153,7 @@ function M.refresh()
     end
     local name = current.name:gsub("%%", "%%%%")
     vim.wo[panel].winbar = "%=%#Title# " .. name
-      .. "  %@v:lua.require'termorph.ui'.new_terminal@%X%* "
+      .. "  %@v:lua.require'terminaut.ui'.new_terminal@%X%* "
     return
   end
   vim.wo[panel].winbar = ""
@@ -247,24 +247,24 @@ create_sidebar = function()
   vim.bo[sidebar_buf].bufhidden = "wipe"
   vim.bo[sidebar_buf].buftype = "nofile"
   vim.bo[sidebar_buf].swapfile = false
-  vim.bo[sidebar_buf].filetype = "termorph"
+  vim.bo[sidebar_buf].filetype = "terminaut"
   local side = Config.opts.sidebar.position == "left" and "leftabove" or "rightbelow"
   vim.cmd(side .. " " .. Config.opts.sidebar.width .. "vsplit")
   sidebar = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(sidebar, sidebar_buf)
   clean_window(sidebar)
   setup_sidebar_highlight()
-  vim.wo[sidebar].winbar = "%@v:lua.require'termorph.ui'.focus_sidebar@%#Title# Terminals%*%=%X"
+  vim.wo[sidebar].winbar = "%@v:lua.require'terminaut.ui'.focus_sidebar@%#Title# Terminals%*%=%X"
   vim.wo[sidebar].wrap = false
   vim.wo[sidebar].cursorline = true
   vim.wo[sidebar].cursorlineopt = "line"
-  vim.wo[sidebar].winhighlight = "CursorLine:TermorphCursorLine"
+  vim.wo[sidebar].winhighlight = "CursorLine:TerminautCursorLine"
   vim.wo[sidebar].winfixwidth = true
   Keys.setup_sidebar(sidebar_buf, sidebar, select_line)
 end
 
 watch_windows = function()
-  local group = vim.api.nvim_create_augroup("termorph_ui", { clear = true })
+  local group = vim.api.nvim_create_augroup("terminaut_ui", { clear = true })
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = group,
     callback = setup_sidebar_highlight,

@@ -1,7 +1,7 @@
 local M = {}
 
-local Terminal = require("termorph.terminal")
-local UI = require("termorph.ui")
+local Terminal = require("terminaut.terminal")
+local UI = require("terminaut.ui")
 
 Terminal.on_change(function(event)
   if event == "selected" then
@@ -11,17 +11,17 @@ Terminal.on_change(function(event)
   end
 end)
 
----@class termorph.Config
+---@class terminaut.Config
 ---@field height? integer Panel height (default: 15)
 ---@field auto_insert? boolean Enter terminal mode when focusing a running terminal (default: true)
 ---@field auto_close? boolean Remove terminals when their process exits (default: false)
 ---@field sidebar? { position?: "left"|"right", width?: integer } Sidebar position and width
 ---@field shell? { default?: string|string[], detect?: boolean, profiles?: { name: string, cmd?: string|string[], path?: string|string[], args?: string|string[], env?: table<string,string>, unsafe?: boolean }[] } Shell configuration
----@field keys? table<string, termorph.Key|string|fun(ctx:termorph.KeyContext)|false>
+---@field keys? table<string, terminaut.Key|string|fun(ctx:terminaut.KeyContext)|false>
 
----@class termorph.Key
+---@class terminaut.Key
 ---@field [1] string Key sequence
----@field [2]? string|fun(ctx:termorph.KeyContext) Action or mapping string
+---@field [2]? string|fun(ctx:terminaut.KeyContext) Action or mapping string
 ---@field mode? "n"|"t"|("n"|"t")[]
 ---@field expr? boolean
 ---@field desc? string
@@ -30,11 +30,11 @@ end)
 ---@field remap? boolean
 ---@field replace_keycodes? boolean
 
----@class termorph.KeyContext
+---@class terminaut.KeyContext
 ---@field id integer
 ---@field buf integer
 
----@class termorph.CreateOpts
+---@class terminaut.CreateOpts
 ---@field name? string Display name
 ---@field cwd? string Working directory
 ---@field env? table<string, string> Environment overrides
@@ -42,21 +42,21 @@ end)
 ---@field auto_insert? boolean Overrides the global auto_insert option
 ---@field auto_close? boolean Overrides the global auto_close option
 
----@param opts? termorph.Config
+---@param opts? terminaut.Config
 ---@return boolean? ok
 ---@return string? err
 function M.setup(opts)
-  local ok, err = require("termorph.config").setup(opts)
+  local ok, err = require("terminaut.config").setup(opts)
   if not ok then
-    vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" })
+    vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
     return nil, err
   end
-  require("termorph.commands").setup()
+  require("terminaut.commands").setup()
   return true
 end
 
 ---@param cmd? string|string[]
----@param opts? termorph.CreateOpts
+---@param opts? terminaut.CreateOpts
 ---@return integer? id
 ---@return string? err
 function M.create(cmd, opts)
@@ -66,16 +66,16 @@ end
 ---@return boolean? ok
 ---@return string? err
 function M.show()
-  return require("termorph.ui").show()
+  return require("terminaut.ui").show()
 end
 
 ---@return boolean ok
 function M.hide()
-  return require("termorph.ui").hide()
+  return require("terminaut.ui").hide()
 end
 
 ---@param cmd? string|string[]
----@param opts? termorph.CreateOpts
+---@param opts? terminaut.CreateOpts
 ---@return boolean? ok
 ---@return string? err
 function M.toggle(cmd, opts)
@@ -91,7 +91,7 @@ function M.toggle(cmd, opts)
 end
 
 ---@param cmd? string|string[]
----@param opts? termorph.CreateOpts
+---@param opts? terminaut.CreateOpts
 ---@return boolean? ok
 ---@return string? err
 function M.focus(cmd, opts)
@@ -110,7 +110,7 @@ end
 ---@return boolean? ok
 ---@return string? err
 function M.select(id)
-  return require("termorph.terminal").select(id)
+  return require("terminaut.terminal").select(id)
 end
 
 ---@param id integer
@@ -118,14 +118,14 @@ end
 ---@return boolean? ok
 ---@return string? err
 function M.rename(id, name)
-  return require("termorph.terminal").rename(id, name)
+  return require("terminaut.terminal").rename(id, name)
 end
 
 ---@param id integer
 ---@return boolean? ok
 ---@return string? err
 function M.close(id)
-  return require("termorph.terminal").close(id)
+  return require("terminaut.terminal").close(id)
 end
 
 ---@param id integer
@@ -133,17 +133,17 @@ end
 ---@return boolean? ok
 ---@return string? err
 function M.move(id, position)
-  return require("termorph.terminal").move(id, position)
+  return require("terminaut.terminal").move(id, position)
 end
 
----@return termorph.Terminal[]
+---@return terminaut.Terminal[]
 function M.list()
-  return require("termorph.terminal").list()
+  return require("terminaut.terminal").list()
 end
 
 ---@return integer?
 function M.current()
-  return require("termorph.terminal").current
+  return require("terminaut.terminal").current
 end
 
 return M

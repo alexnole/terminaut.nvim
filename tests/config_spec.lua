@@ -1,7 +1,7 @@
 ---@module "luassert"
 
-local term = require("termorph")
-local config = require("termorph.config")
+local term = require("terminaut")
+local config = require("terminaut.config")
 local helpers = require("helpers")
 
 describe("config", function()

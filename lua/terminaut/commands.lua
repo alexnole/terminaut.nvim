@@ -4,9 +4,9 @@ local handlers = {}
 
 function handlers.new(parts)
   if #parts > 0 then
-    return nil, "usage: Termorph new"
+    return nil, "usage: Terminaut new"
   end
-  return require("termorph").create()
+  return require("terminaut").create()
 end
 
 for _, action in ipairs({ "show", "hide", "toggle" }) do
@@ -14,20 +14,20 @@ for _, action in ipairs({ "show", "hide", "toggle" }) do
     if #parts > 0 then
       return nil, action .. " takes no arguments"
     end
-    return require("termorph")[action]()
+    return require("terminaut")[action]()
   end
 end
 
 function handlers.select(parts)
   local id = tonumber(parts[1])
   if not id or #parts ~= 1 then
-    return nil, "usage: Termorph select {id}"
+    return nil, "usage: Terminaut select {id}"
   end
-  return require("termorph").select(id)
+  return require("terminaut").select(id)
 end
 
 function handlers.rename(parts)
-  local api = require("termorph")
+  local api = require("terminaut")
   local id = tonumber(parts[1])
   if id then
     table.remove(parts, 1)
@@ -41,10 +41,10 @@ function handlers.rename(parts)
 end
 
 function handlers.close(parts)
-  local api = require("termorph")
+  local api = require("terminaut")
   local id = tonumber(parts[1])
   if #parts > 1 or (#parts == 1 and not id) then
-    return nil, "usage: Termorph close [id]"
+    return nil, "usage: Terminaut close [id]"
   end
   id = id or api.current()
   if not id then
@@ -54,7 +54,7 @@ function handlers.close(parts)
 end
 
 function handlers.move(parts)
-  local api = require("termorph")
+  local api = require("terminaut")
   local id = tonumber(parts[1])
   if #parts == 1 then
     if not api.current() then
@@ -66,7 +66,7 @@ function handlers.move(parts)
   elseif #parts == 2 and id and tonumber(parts[2]) then
     return api.move(id, tonumber(parts[2]))
   end
-  return nil, "usage: Termorph move [id] {position}"
+  return nil, "usage: Terminaut move [id] {position}"
 end
 
 local function run(args)
@@ -80,10 +80,10 @@ local function run(args)
 end
 
 function M.setup()
-  vim.api.nvim_create_user_command("Termorph", function(args)
+  vim.api.nvim_create_user_command("Terminaut", function(args)
     local ok, err = run(args.args)
     if not ok then
-      vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" })
+      vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
     end
   end, {
     nargs = "*",
@@ -97,7 +97,7 @@ function M.setup()
       end
       return {}
     end,
-    desc = "Manage termorph terminals",
+    desc = "Manage terminaut terminals",
   })
 end
 

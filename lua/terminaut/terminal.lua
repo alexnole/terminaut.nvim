@@ -1,6 +1,6 @@
 local M = {}
 
----@class termorph.Terminal
+---@class terminaut.Terminal
 ---@field id integer
 ---@field name string
 ---@field buf integer
@@ -8,7 +8,7 @@ local M = {}
 ---@field exited boolean
 ---@field status? integer
 
----@type table<integer, termorph.Terminal>
+---@type table<integer, terminaut.Terminal>
 local terminals = {}
 local order = {}
 local identities = {}
@@ -50,14 +50,14 @@ local function valid_name(name)
   return true
 end
 
----@param terminal termorph.Terminal
+---@param terminal terminaut.Terminal
 local function delete_buffer(terminal)
   if vim.api.nvim_buf_is_valid(terminal.buf) then
     vim.api.nvim_buf_delete(terminal.buf, { force = true })
   end
 end
 
----@return termorph.Terminal[]
+---@return terminaut.Terminal[]
 function M.list()
   local ret = {}
   for _, id in ipairs(order) do
@@ -75,13 +75,13 @@ end
 function M.auto_insert_enabled(id)
   local enabled = auto_insert_overrides[id]
   if enabled == nil then
-    return require("termorph.config").opts.auto_insert
+    return require("terminaut.config").opts.auto_insert
   end
   return enabled
 end
 
 ---@param cmd? string|string[]
----@param opts? termorph.CreateOpts
+---@param opts? terminaut.CreateOpts
 local function identity(cmd, opts)
   opts = opts or {}
   return {
@@ -93,8 +93,8 @@ local function identity(cmd, opts)
 end
 
 ---@param cmd? string|string[]
----@param opts? termorph.CreateOpts
----@return termorph.Terminal?
+---@param opts? terminaut.CreateOpts
+---@return terminaut.Terminal?
 function M.find(cmd, opts)
   local wanted = identity(cmd, opts)
   for _, id in ipairs(order) do
@@ -104,7 +104,7 @@ function M.find(cmd, opts)
   end
 end
 
----@param terminal termorph.Terminal
+---@param terminal terminaut.Terminal
 ---@param win integer
 local function schedule_autoinsert(terminal, win)
   vim.schedule(function()
@@ -120,7 +120,7 @@ local function schedule_autoinsert(terminal, win)
   end)
 end
 
----@param terminal termorph.Terminal
+---@param terminal terminaut.Terminal
 local function setup_autoinsert(terminal)
   vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
     buffer = terminal.buf,
@@ -130,7 +130,7 @@ local function setup_autoinsert(terminal)
   })
 end
 
----@param terminal termorph.Terminal
+---@param terminal terminaut.Terminal
 ---@param previous? integer
 local function rollback(terminal, previous)
   M.remove(terminal.id)
@@ -141,7 +141,7 @@ local function rollback(terminal, previous)
   delete_buffer(terminal)
 end
 
----@param terminal termorph.Terminal
+---@param terminal terminaut.Terminal
 ---@param auto_close boolean
 ---@param status integer
 local function handle_exit(terminal, auto_close, status)
@@ -158,11 +158,11 @@ local function handle_exit(terminal, auto_close, status)
 end
 
 ---@param cmd? string|string[]
----@param opts? termorph.CreateOpts
+---@param opts? terminaut.CreateOpts
 ---@return integer? id
 ---@return string? err
 function M.create(cmd, opts)
-  local Config = require("termorph.config")
+  local Config = require("terminaut.config")
   opts = vim.deepcopy(opts or {})
   local leaving_terminal = vim.api.nvim_get_mode().mode == "t"
   local key = identity(cmd, opts)
@@ -221,7 +221,7 @@ function M.create(cmd, opts)
   end
   terminal.job = job
   setup_autoinsert(terminal)
-  local keys_ok, keys_err = pcall(require("termorph.keys").setup_terminal, terminal)
+  local keys_ok, keys_err = pcall(require("terminaut.keys").setup_terminal, terminal)
   if not keys_ok then
     rollback(terminal, previous)
     return nil, "failed to configure terminal keys: " .. tostring(keys_err)

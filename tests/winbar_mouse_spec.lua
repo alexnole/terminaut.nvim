@@ -8,8 +8,8 @@ local function with_terminal(auto_insert, test, first_override)
   local root = vim.fn.getcwd()
   local command = ('vim.o.mouse = "a"; vim.opt.rtp:prepend(%q); ' ..
     '_G.test_editor = vim.api.nvim_get_current_win(); ' ..
-    'assert(require("termorph").setup({ shell = { default = { "sh" } }, auto_insert = %s })); ' ..
-    'assert(require("termorph").create(nil, { auto_insert = %s }))')
+    'assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = %s })); ' ..
+    'assert(require("terminaut").create(nil, { auto_insert = %s }))')
     :format(root, tostring(auto_insert), tostring(first_override))
   local job = vim.fn.jobstart({
     vim.v.progpath, "--listen", socket, "-u", "NONE", "-c", "lua " .. command,
@@ -32,7 +32,7 @@ local function with_terminal(auto_insert, test, first_override)
       initial_auto = auto_insert
     end
     assert.is_true(vim.wait(3000, function()
-      local ready, result = pcall(eval, '#require("termorph").list() == 1 and ' ..
+      local ready, result = pcall(eval, '#require("terminaut").list() == 1 and ' ..
         (initial_auto and 'vim.api.nvim_get_mode().mode == "t"' or 'vim.api.nvim_get_mode().mode ~= "t"'))
       return ready and result
     end, 20))
@@ -58,7 +58,7 @@ describe("terminal winbar mouse", function()
   it("opens the shell picker on a right click", function()
     with_terminal(true, function(job, channel, eval)
       vim.rpcrequest(channel, "nvim_exec_lua", [[
-        require("termorph").setup({ shell = {
+        require("terminaut").setup({ shell = {
           detect = false, profiles = { { name = "Test shell", cmd = { "sh" } } },
         } })
         vim.ui.select = function(items, _, callback)
@@ -72,12 +72,12 @@ describe("terminal winbar mouse", function()
       vim.fn.chansend(job, ("\27[<2;%d;%dM\27[<2;%d;%dm"):format(x, y, x, y))
       assert.is_true(vim.wait(3000, function() return eval("_G.shell_choices ~= nil") end, 20))
       assert.are.equal("Test shell", eval("_G.shell_choices[1].name"))
-      assert.are.equal(1, eval('#require("termorph").list()'))
+      assert.are.equal(1, eval('#require("terminaut").list()'))
       vim.rpcrequest(channel, "nvim_exec_lua", "_G.choose_shell(nil)", {})
-      assert.are.equal(1, eval('#require("termorph").list()'))
+      assert.are.equal(1, eval('#require("terminaut").list()'))
       vim.rpcrequest(channel, "nvim_exec_lua", "_G.choose_shell(_G.shell_choices[1])", {})
-      assert.is_true(vim.wait(3000, function() return eval('#require("termorph").list() == 2') end, 20))
-      assert.are.equal("Test shell", eval('require("termorph").list()[2].name'))
+      assert.is_true(vim.wait(3000, function() return eval('#require("terminaut").list() == 2') end, 20))
+      assert.are.equal("Test shell", eval('require("terminaut").list()[2].name'))
     end)
   end)
 
@@ -89,7 +89,7 @@ describe("terminal winbar mouse", function()
         local x, y = pos[2] + width - 2, pos[1]
         mouse(job, x, y, false)
         assert.is_true(vim.wait(3000, function()
-          return eval('#require("termorph").list() == 2')
+          return eval('#require("terminaut").list() == 2')
         end, 20))
         -- Let creation and deferred mode changes finish before releasing.
         vim.wait(100)
@@ -111,7 +111,7 @@ describe("terminal winbar mouse", function()
       mouse(job, x, y, false)
       mouse(job, x, y, true)
       assert.is_true(vim.wait(3000, function()
-        return eval('#require("termorph").list() == 2 and vim.api.nvim_get_mode().mode == "t"')
+        return eval('#require("terminaut").list() == 2 and vim.api.nvim_get_mode().mode == "t"')
       end, 20))
     end)
   end)
@@ -123,7 +123,7 @@ describe("terminal winbar mouse", function()
       local x, y = pos[2] + width - 2, pos[1]
       mouse(job, x, y, false)
       assert.is_true(vim.wait(3000, function()
-        return eval('#require("termorph").list() == 2')
+        return eval('#require("terminaut").list() == 2')
       end, 20))
       vim.rpcrequest(channel, "nvim_exec_lua", "vim.api.nvim_set_current_win(_G.test_editor)", {})
       mouse(job, x, y, true)
@@ -138,11 +138,11 @@ end)
 describe("terminal sidebar mouse", function()
   it("focuses and highlights a row on the first click from the terminal", function()
     with_terminal(true, function(job, channel, eval)
-      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
-      local selected = eval('require("termorph").current()')
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+      local selected = eval('require("terminaut").current()')
       local sidebar = eval([[(function()
         for _, win in ipairs(vim.api.nvim_list_wins()) do
-          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
         end
       end)()]])
       local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
@@ -154,7 +154,7 @@ describe("terminal sidebar mouse", function()
       end, 20))
       assert.are.equal(1, eval(("vim.api.nvim_win_get_cursor(%d)[1]"):format(sidebar)))
       assert.is_true(eval(("vim.wo[%d].cursorline"):format(sidebar)))
-      assert.are.equal(selected, eval('require("termorph").current()'))
+      assert.are.equal(selected, eval('require("terminaut").current()'))
     end)
   end)
 
@@ -167,27 +167,27 @@ describe("terminal sidebar mouse", function()
   for _, case in ipairs(cases) do
     it(("respects global=%s and override=%s after selection"):format(tostring(case.global), tostring(case.override)), function()
       with_terminal(case.global, function(job, channel, eval)
-        local first = eval('require("termorph").current()')
-        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+        local first = eval('require("terminaut").current()')
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
         local sidebar = eval([[(function()
           for _, win in ipairs(vim.api.nvim_list_wins()) do
-            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
           end
         end)()]])
         assert.is_truthy(sidebar)
         vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
         local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
         local x, y = pos[2] + 1, pos[1] + 1
-        local previous = eval('require("termorph").current()')
+        local previous = eval('require("terminaut").current()')
         mouse(job, x, y, false)
         mouse(job, x, y, true)
         vim.wait(50)
-        assert.are.equal(previous, eval('require("termorph").current()'))
+        assert.are.equal(previous, eval('require("terminaut").current()'))
         assert.are.equal(1, eval(("vim.api.nvim_win_get_cursor(%d)[1]"):format(sidebar)))
         assert.are.equal(sidebar, eval("vim.api.nvim_get_current_win()"))
         mouse(job, x, y, false)
         assert.is_true(vim.wait(3000, function()
-          return eval('require("termorph").current()') == first
+          return eval('require("terminaut").current()') == first
         end, 20))
         vim.wait(100)
         mouse(job, x, y, true)
@@ -196,22 +196,22 @@ describe("terminal sidebar mouse", function()
           return eval(case.expected and 'vim.api.nvim_get_mode().mode == "t"'
             or 'vim.api.nvim_get_mode().mode ~= "t"')
         end, 20))
-        assert.is_true(eval('vim.api.nvim_get_current_buf() == require("termorph").list()[1].buf'))
+        assert.is_true(eval('vim.api.nvim_get_current_buf() == require("terminaut").list()[1].buf'))
       end, case.override)
     end)
   end
 
   it("does not enter terminal mode for an exited terminal", function()
     with_terminal(true, function(job, channel, eval)
-      local first = eval('require("termorph").current()')
-      eval('vim.fn.jobstop(require("termorph").list()[1].job)')
+      local first = eval('require("terminaut").current()')
+      eval('vim.fn.jobstop(require("terminaut").list()[1].job)')
       assert.is_true(vim.wait(3000, function()
-        return eval('require("termorph").list()[1].exited')
+        return eval('require("terminaut").list()[1].exited')
       end, 20))
-      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
       local sidebar = eval([[(function()
         for _, win in ipairs(vim.api.nvim_list_wins()) do
-          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
         end
       end)()]])
       vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
@@ -222,7 +222,7 @@ describe("terminal sidebar mouse", function()
       vim.wait(50)
       mouse(job, x, y, false)
       assert.is_true(vim.wait(3000, function()
-        return eval('require("termorph").current()') == first
+        return eval('require("terminaut").current()') == first
       end, 20))
       mouse(job, x, y, true)
       vim.wait(100)
@@ -232,11 +232,11 @@ describe("terminal sidebar mouse", function()
 
   it("does not steal focus if the user leaves before release", function()
     with_terminal(true, function(job, channel, eval)
-      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
-      local first = eval('require("termorph").list()[1].id')
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+      local first = eval('require("terminaut").list()[1].id')
       local sidebar = eval([[(function()
         for _, win in ipairs(vim.api.nvim_list_wins()) do
-          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
         end
       end)()]])
       vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
@@ -247,7 +247,7 @@ describe("terminal sidebar mouse", function()
       vim.wait(50)
       mouse(job, x, y, false)
       assert.is_true(vim.wait(3000, function()
-        return eval('require("termorph").current()') == first
+        return eval('require("terminaut").current()') == first
       end, 20))
       vim.rpcrequest(channel, "nvim_exec_lua", "vim.api.nvim_set_current_win(_G.test_editor)", {})
       mouse(job, x, y, true)
@@ -262,15 +262,15 @@ describe("terminal sidebar winbar", function()
   for _, offset in ipairs({ 1, 20 }) do
     it("focuses the sidebar without changing selection at column " .. offset, function()
       with_terminal(true, function(job, channel, eval)
-        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
         assert.is_true(vim.wait(3000, function()
-          return eval('vim.api.nvim_get_mode().mode == "t" and #require("termorph").list() == 2')
+          return eval('vim.api.nvim_get_mode().mode == "t" and #require("terminaut").list() == 2')
         end, 20))
-        local selected = eval('require("termorph").current()')
+        local selected = eval('require("terminaut").current()')
         local terminal_buf = eval("vim.api.nvim_get_current_buf()")
         local sidebar = eval([[(function()
           for _, win in ipairs(vim.api.nvim_list_wins()) do
-            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
           end
         end)()]])
         local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
@@ -282,9 +282,9 @@ describe("terminal sidebar winbar", function()
           return eval(("vim.api.nvim_get_current_win() == %d"):format(sidebar))
             and eval('vim.api.nvim_get_mode().mode == "n"')
         end, 20))
-        assert.are.equal(selected, eval('require("termorph").current()'))
+        assert.are.equal(selected, eval('require("terminaut").current()'))
         assert.is_true(eval(("vim.api.nvim_buf_is_valid(%d)"):format(terminal_buf)))
-        assert.are.equal(-1, eval('vim.fn.jobwait({ require("termorph").list()[2].job }, 0)[1]'))
+        assert.are.equal(-1, eval('vim.fn.jobwait({ require("terminaut").list()[2].job }, 0)[1]'))
       end)
     end)
   end
@@ -294,7 +294,7 @@ describe("terminal sidebar focus", function()
   for _, target_name in ipairs({ "editor", "terminal" }) do
     it("lets a click focus the " .. target_name .. " after returning to Neovim", function()
       with_terminal(true, function(job, channel, eval)
-        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
         local panel = eval("vim.api.nvim_get_current_win()")
         local editor = eval("_G.test_editor")
         vim.rpcrequest(channel, "nvim_exec_lua", [[
@@ -303,7 +303,7 @@ describe("terminal sidebar focus", function()
         ]], {})
         local sidebar = eval([[(function()
           for _, win in ipairs(vim.api.nvim_list_wins()) do
-            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
           end
         end)()]])
         vim.rpcrequest(channel, "nvim_set_current_win", sidebar)

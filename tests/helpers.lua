@@ -1,7 +1,7 @@
 local M = {}
 
 function M.cleanup()
-  local term = require("termorph")
+  local term = require("terminaut")
   term.hide()
   for _, terminal in ipairs(term.list()) do
     term.close(terminal.id)
@@ -10,7 +10,7 @@ end
 
 function M.sidebar()
   for _, win in ipairs(vim.api.nvim_list_wins()) do
-    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then
+    if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then
       return win
     end
   end

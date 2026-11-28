@@ -48,16 +48,16 @@ function actions.term_normal(ctx)
 end
 
 function actions.hide()
-  require("termorph.ui").hide()
+  require("terminaut.ui").hide()
 end
 
 function actions.open_file()
   local file = vim.fn.findfile(vim.fn.expand("<cfile>"), "**")
   if file == "" then
-    vim.notify("No file under cursor", vim.log.levels.WARN, { title = "Termorph" })
+    vim.notify("No file under cursor", vim.log.levels.WARN, { title = "Terminaut" })
     return
   end
-  require("termorph.ui").hide()
+  require("terminaut.ui").hide()
   vim.schedule(function()
     vim.cmd.edit({ args = { file } })
   end)
@@ -149,9 +149,9 @@ function M.resolve(keys)
   return mappings
 end
 
----@param terminal termorph.Terminal
+---@param terminal terminaut.Terminal
 function M.setup_terminal(terminal)
-  local Config = require("termorph.config")
+  local Config = require("terminaut.config")
   local mappings = assert(M.resolve(Config.opts.keys))
   local ctx = { id = terminal.id, buf = terminal.buf }
   vim.api.nvim_create_autocmd("TermLeave", {

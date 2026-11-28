@@ -1,6 +1,6 @@
 ---@module "luassert"
 
-local term = require("termorph")
+local term = require("terminaut")
 
 describe("shell profiles", function()
   it("validates shell configuration", function()
@@ -21,7 +21,7 @@ describe("shell profiles", function()
         local available = { bash = "/bin/bash", fish = "/usr/bin/fish", tmux = "/usr/bin/tmux" }
         return available[name] or ""
       end
-      local profiles = require("termorph.shells").list()
+      local profiles = require("terminaut.shells").list()
       assert.are.equal(3, #profiles)
       assert.are.same({ "bash", "fish", "tmux" }, { profiles[1].name, profiles[2].name, profiles[3].name })
       assert.are.same({ "/bin/bash" }, profiles[1].cmd)
@@ -42,14 +42,14 @@ describe("shell profiles", function()
       assert(term.setup({ shell = { detect = true } }))
 
       vim.env.TMUX = "/tmp/tmux-123/default,1,0"
-      local profiles = require("termorph.shells").list()
+      local profiles = require("terminaut.shells").list()
       assert.are.equal(0, #profiles)
 
       assert(term.setup({ shell = {
         detect = true,
         profiles = { { name = "tmux", cmd = { "tmux" } } },
       } }))
-      profiles = require("termorph.shells").list()
+      profiles = require("terminaut.shells").list()
       assert.are.equal(1, #profiles)
       assert.are.equal("tmux", profiles[1].name)
     end, debug.traceback)
@@ -65,7 +65,7 @@ describe("shell profiles", function()
       assert(term.setup({ shell = {
         profiles = { { name = "Custom", cmd = { "bash", "-l" } } },
       } }))
-      local profiles = require("termorph.shells").list()
+      local profiles = require("terminaut.shells").list()
       assert.are.equal(1, #profiles)
       assert.are.equal("Custom", profiles[1].name)
       assert.are.same({ "bash", "-l" }, profiles[1].cmd)

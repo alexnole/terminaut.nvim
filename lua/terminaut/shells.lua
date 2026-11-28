@@ -187,7 +187,7 @@ local function win_profiles()
 end
 
 function M.list()
-  local config = require("termorph.config").opts.shell
+  local config = require("terminaut.config").opts.shell
   local profiles, by_name = {}, {}
   if config.detect then
     local detected = vim.fn.has("win32") == 1 and win_profiles() or unix_profiles()

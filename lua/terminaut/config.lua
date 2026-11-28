@@ -1,6 +1,6 @@
 local M = {}
 
----@type termorph.Config
+---@type terminaut.Config
 local defaults = {
   height = 15,
   auto_insert = true,
@@ -16,12 +16,12 @@ local defaults = {
 
 M.opts = vim.deepcopy(defaults)
 
----@param opts? termorph.Config
+---@param opts? terminaut.Config
 ---@return boolean? ok
 ---@return string? err
 function M.setup(opts)
   opts = vim.deepcopy(opts or {})
-  local Keys = require("termorph.keys")
+  local Keys = require("terminaut.keys")
   local keys, err = Keys.merge(defaults.keys, opts.keys)
   if not keys then
     return nil, err
