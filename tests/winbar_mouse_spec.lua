@@ -196,3 +196,35 @@ describe("terminal sidebar mouse", function()
     end)
   end)
 end)
+
+describe("terminal sidebar winbar", function()
+  for _, offset in ipairs({ 1, 20 }) do
+    it("focuses the sidebar without changing selection at column " .. offset, function()
+      with_terminal(true, function(job, channel, eval)
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("termorph").create())', {})
+        assert.is_true(vim.wait(3000, function()
+          return eval('vim.api.nvim_get_mode().mode == "t" and #require("termorph").list() == 2')
+        end, 20))
+        local selected = eval('require("termorph").current()')
+        local terminal_buf = eval("vim.api.nvim_get_current_buf()")
+        local sidebar = eval([[(function()
+          for _, win in ipairs(vim.api.nvim_list_wins()) do
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "termorph" then return win end
+          end
+        end)()]])
+        local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+        local x, y = pos[2] + offset, pos[1]
+        mouse(job, x, y, false)
+        vim.wait(100)
+        mouse(job, x, y, true)
+        assert.is_true(vim.wait(3000, function()
+          return eval(("vim.api.nvim_get_current_win() == %d"):format(sidebar))
+            and eval('vim.api.nvim_get_mode().mode == "n"')
+        end, 20))
+        assert.are.equal(selected, eval('require("termorph").current()'))
+        assert.is_true(eval(("vim.api.nvim_buf_is_valid(%d)"):format(terminal_buf)))
+        assert.are.equal(-1, eval('vim.fn.jobwait({ require("termorph").list()[2].job }, 0)[1]'))
+      end)
+    end)
+  end
+end)

@@ -86,6 +86,23 @@ function M.new_terminal(_, _, button)
   end)
 end
 
+--- Focus the sidebar when its winbar is clicked.
+---@param _ integer
+---@param _ integer
+---@param button string
+function M.focus_sidebar(_, _, button)
+  if button ~= "l" or not valid(sidebar) then
+    return
+  end
+  local clicked_sidebar = sidebar
+  vim.schedule(function()
+    if sidebar == clicked_sidebar and valid(clicked_sidebar) then
+      vim.api.nvim_set_current_win(clicked_sidebar)
+      vim.cmd.stopinsert()
+    end
+  end)
+end
+
 function M.refresh()
   if not valid(panel) then
     return
@@ -209,7 +226,7 @@ create_sidebar = function()
   sidebar = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(sidebar, sidebar_buf)
   clean_window(sidebar)
-  vim.wo[sidebar].winbar = "%#Title# Terminals%*"
+  vim.wo[sidebar].winbar = "%@v:lua.require'termorph.ui'.focus_sidebar@%#Title# Terminals%*%=%X"
   vim.wo[sidebar].wrap = false
   vim.wo[sidebar].winfixwidth = true
   Keys.setup_sidebar(sidebar_buf, sidebar, select_line)
