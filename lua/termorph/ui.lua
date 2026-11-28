@@ -8,7 +8,7 @@ local hiding = false
 local restoring_panel = false
 local focus_generation = 0
 local create_sidebar, watch_windows
-local winbar_click_ns = vim.api.nvim_create_namespace("termorph_winbar_click")
+local mouse_click_ns = vim.api.nvim_create_namespace("termorph_mouse_click")
 
 local function valid(win)
   return win and vim.api.nvim_win_is_valid(win)
@@ -31,9 +31,37 @@ local function clean_window(win)
   wo.winbar = ""
 end
 
-local function select_line()
+---@param terminal_id fun(): integer?
+local function enter_after_mouse_release(terminal_id)
+  local clicked_panel = panel
+  vim.on_key(function(_, typed)
+    if vim.fn.keytrans(typed or "") ~= "<LeftRelease>" then
+      return
+    end
+    vim.on_key(nil, mouse_click_ns)
+    vim.schedule(function()
+      local id = terminal_id()
+      local terminal = id and Terminal.get(id)
+      if terminal and Terminal.auto_insert_enabled(id)
+        and not terminal.exited
+        and valid(clicked_panel) and panel == clicked_panel
+        and Terminal.current == id
+        and vim.api.nvim_get_current_win() == clicked_panel
+        and vim.api.nvim_get_current_buf() == terminal.buf
+        and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
+      then
+        vim.cmd.startinsert()
+      end
+    end)
+  end, mouse_click_ns)
+end
+
+local function select_line(mouse)
   local entry = Terminal.list()[vim.api.nvim_win_get_cursor(sidebar)[1]]
   if entry then
+    if mouse then
+      enter_after_mouse_release(function() return entry.id end)
+    end
     Terminal.select(entry.id)
   end
 end
@@ -46,32 +74,13 @@ function M.new_terminal(_, _, button)
   if button ~= "l" then
     return
   end
-  local clicked_panel = panel
   local created
-  vim.on_key(function(_, typed)
-    if vim.fn.keytrans(typed or "") ~= "<LeftRelease>" then
-      return
-    end
-    vim.on_key(nil, winbar_click_ns)
-    vim.schedule(function()
-      local terminal = created and Terminal.get(created)
-      if Config.opts.auto_insert
-        and terminal and not terminal.exited
-        and valid(clicked_panel) and panel == clicked_panel
-        and Terminal.current == created
-        and vim.api.nvim_get_current_win() == clicked_panel
-        and vim.api.nvim_get_current_buf() == terminal.buf
-        and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
-      then
-        vim.cmd.startinsert()
-      end
-    end)
-  end, winbar_click_ns)
+  enter_after_mouse_release(function() return created end)
   vim.schedule(function()
     local id, err = Terminal.create()
     created = id
     if not id then
-      vim.on_key(nil, winbar_click_ns)
+      vim.on_key(nil, mouse_click_ns)
       vim.notify(err, vim.log.levels.ERROR, { title = "Termorph" })
     end
   end)
@@ -254,7 +263,7 @@ end
 
 function M.hide()
   focus_generation = focus_generation + 1
-  vim.on_key(nil, winbar_click_ns)
+  vim.on_key(nil, mouse_click_ns)
   hiding = true
   close(sidebar)
   close(panel)

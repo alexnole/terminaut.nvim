@@ -182,14 +182,14 @@ end
 
 ---@param buf integer
 ---@param win integer
----@param select_line fun()
+---@param select_line fun(mouse?: boolean)
 function M.setup_sidebar(buf, win, select_line)
   vim.keymap.set("n", "<CR>", select_line, { buffer = buf, silent = true, desc = "Select terminal" })
   vim.keymap.set("n", "<LeftMouse>", function()
     local mouse = vim.fn.getmousepos()
     if mouse.winid == win and mouse.line > 0 then
       vim.api.nvim_win_set_cursor(win, { mouse.line, 0 })
-      select_line()
+      select_line(true)
     end
   end, { buffer = buf, silent = true, desc = "Select terminal" })
 end

@@ -12,6 +12,7 @@ local M = {}
 local terminals = {}
 local order = {}
 local identities = {}
+local auto_insert_overrides = {}
 local next_id = 0
 local on_change = function() end
 M.current = nil
@@ -69,6 +70,16 @@ function M.get(id)
   return terminals[id]
 end
 
+---@param id integer
+---@return boolean
+function M.auto_insert_enabled(id)
+  local enabled = auto_insert_overrides[id]
+  if enabled == nil then
+    return require("termorph.config").opts.auto_insert
+  end
+  return enabled
+end
+
 ---@param cmd? string|string[]
 ---@param opts? termorph.CreateOpts
 local function identity(cmd, opts)
@@ -94,15 +105,10 @@ function M.find(cmd, opts)
 end
 
 ---@param terminal termorph.Terminal
----@param opts termorph.CreateOpts
 ---@param win integer
-local function schedule_autoinsert(terminal, opts, win)
+local function schedule_autoinsert(terminal, win)
   vim.schedule(function()
-    local auto_insert = opts.auto_insert
-    if auto_insert == nil then
-      auto_insert = require("termorph.config").opts.auto_insert
-    end
-    if auto_insert
+    if M.auto_insert_enabled(terminal.id)
       and terminals[terminal.id] == terminal
       and not terminal.exited
       and vim.api.nvim_get_current_win() == win
@@ -115,12 +121,11 @@ local function schedule_autoinsert(terminal, opts, win)
 end
 
 ---@param terminal termorph.Terminal
----@param opts termorph.CreateOpts
-local function setup_autoinsert(terminal, opts)
+local function setup_autoinsert(terminal)
   vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
     buffer = terminal.buf,
     callback = function()
-      schedule_autoinsert(terminal, opts, vim.api.nvim_get_current_win())
+      schedule_autoinsert(terminal, vim.api.nvim_get_current_win())
     end,
   })
 end
@@ -182,6 +187,7 @@ function M.create(cmd, opts)
   local terminal = { id = id, name = name, buf = buf, job = 0, exited = false }
   terminals[id] = terminal
   identities[id] = key
+  auto_insert_overrides[id] = opts.auto_insert
   order[#order + 1] = id
   M.current = id
 
@@ -212,7 +218,7 @@ function M.create(cmd, opts)
     return nil, "failed to start terminal: " .. tostring(job)
   end
   terminal.job = job
-  setup_autoinsert(terminal, opts)
+  setup_autoinsert(terminal)
   local keys_ok, keys_err = pcall(require("termorph.keys").setup_terminal, terminal)
   if not keys_ok then
     rollback(terminal, previous)
@@ -223,7 +229,7 @@ function M.create(cmd, opts)
     local win = vim.api.nvim_get_current_win()
     -- Let the previous terminal finish leaving terminal mode first.
     vim.defer_fn(function()
-      schedule_autoinsert(terminal, opts, win)
+      schedule_autoinsert(terminal, win)
     end, 10)
   end
   return id
@@ -273,6 +279,7 @@ function M.remove(id)
   local index = assert(index_of(id))
   terminals[id] = nil
   identities[id] = nil
+  auto_insert_overrides[id] = nil
   table.remove(order, index)
   if M.current == id then
     M.current = order[math.min(index, #order)]
