@@ -70,6 +70,41 @@ function M.get(id)
   return terminals[id]
 end
 
+--- Return whether the terminal process has a child process running.
+---@param id integer
+---@return boolean
+function M.has_child_process(id)
+  local terminal = terminals[id]
+  if not terminal or terminal.exited or terminal.job <= 0 then
+    return false
+  end
+  local pid = vim.fn.jobpid(terminal.job)
+  if pid <= 0 then
+    return false
+  end
+  if vim.uv.os_uname().sysname == "Linux" then
+    local path = ("/proc/%d/task/%d/children"):format(pid, pid)
+    local ok, lines = pcall(vim.fn.readfile, path)
+    return ok and lines[1] ~= nil and lines[1]:match("%S") ~= nil
+  end
+  local system = vim.uv.os_uname().sysname
+  if system == "Darwin" then
+    local ok, lines = pcall(vim.fn.systemlist, { "ps", "-o", "ppid=", "-ax" })
+    if ok and vim.v.shell_error == 0 then
+      for _, line in ipairs(lines) do
+        if tonumber(line) == pid then
+          return true
+        end
+      end
+    end
+  elseif system == "Windows_NT" then
+    local command = ("Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq %d } | Select-Object -First 1 -ExpandProperty ProcessId"):format(pid)
+    local ok, lines = pcall(vim.fn.systemlist, { "powershell", "-NoProfile", "-Command", command })
+    return ok and vim.v.shell_error == 0 and lines[1] ~= nil and lines[1]:match("%S") ~= nil
+  end
+  return false
+end
+
 ---@param id integer
 ---@return boolean
 function M.auto_insert_enabled(id)
