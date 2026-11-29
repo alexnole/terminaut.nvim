@@ -73,6 +73,92 @@ describe("terminal panel", function()
     assert.is_truthy(helpers.sidebar())
   end)
 
+  it("creates a default terminal with a from the sidebar", function()
+    assert(term.create())
+    assert(term.create())
+    local sidebar = assert(helpers.sidebar())
+    assert(helpers.mapping(vim.api.nvim_win_get_buf(sidebar), "n", "a"))()
+    assert.is_true(vim.wait(1000, function()
+      return #term.list() == 3
+    end))
+    assert.are.equal("sh", term.list()[3].name)
+  end)
+
+  it("opens the shell picker with A from the sidebar", function()
+    assert(term.setup({
+      shell = { default = { "sh" }, detect = false, profiles = {
+        { name = "Picked shell", cmd = { "sh" } },
+      } },
+    }))
+    assert(term.create())
+    assert(term.create())
+    local selected
+    local select = vim.ui.select
+    vim.ui.select = function(items, opts, callback)
+      selected = { items = items, prompt = opts.prompt }
+      callback(items[1])
+    end
+    local sidebar = assert(helpers.sidebar())
+    assert(helpers.mapping(vim.api.nvim_win_get_buf(sidebar), "n", "A"))()
+    assert.is_true(vim.wait(1000, function()
+      return #term.list() == 3
+    end))
+    vim.ui.select = select
+    assert.are.equal("Select shell", selected.prompt)
+    assert.are.equal("Picked shell", term.list()[3].name)
+  end)
+
+  it("renames and deletes the terminal under the sidebar cursor", function()
+    local first = assert(term.create())
+    local second = assert(term.create())
+    local sidebar = assert(helpers.sidebar())
+    local buf = vim.api.nvim_win_get_buf(sidebar)
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+
+    local input = vim.ui.input
+    vim.ui.input = function(opts, callback)
+      assert.are.equal("sh", opts.default)
+      callback("renamed")
+    end
+    assert(helpers.mapping(buf, "n", "r"))()
+    vim.ui.input = input
+    assert.are.equal("renamed", term.list()[1].name)
+
+    assert(helpers.mapping(buf, "n", "d"))()
+    assert.are.equal(1, #term.list())
+    assert.are.equal(second, term.list()[1].id)
+    assert.is_nil(term.get(first))
+  end)
+
+  it("asks before deleting a terminal with a running child process", function()
+    local first = assert(term.create())
+    assert(term.create())
+    local Terminal = require("terminaut.terminal")
+    local has_child_process = Terminal.has_child_process
+    local select = vim.ui.select
+    Terminal.has_child_process = function(id) return id == first end
+    local choice
+    vim.ui.select = function(items, opts, callback)
+      choice = { items = items, prompt = opts.prompt }
+      callback("No")
+    end
+    local sidebar = assert(helpers.sidebar())
+    local buf = vim.api.nvim_win_get_buf(sidebar)
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+    assert(helpers.mapping(buf, "n", "d"))()
+    assert.are.equal(first, term.list()[1].id)
+    assert.are.equal("Yes", choice.items[1])
+    assert.are.equal("No", choice.items[2])
+    assert.is_truthy(choice.prompt:find("process is still running", 1, true))
+
+    vim.ui.select = function(_, _, callback) callback("Yes") end
+    assert(helpers.mapping(buf, "n", "d"))()
+    Terminal.has_child_process = has_child_process
+    vim.ui.select = select
+    assert.are.equal(1, #term.list())
+    assert.are_not.equal(first, term.list()[1].id)
+  end)
+
   it("preserves editor options while removing terminal gutters", function()
     vim.wo.number, vim.wo.relativenumber, vim.wo.list = true, true, true
     assert(term.create())
