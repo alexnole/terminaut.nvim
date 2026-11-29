@@ -1,0 +1,15 @@
+---@module 'luassert'
+
+local Util = require("terminaut.util")
+
+describe("util", function()
+  it("identifies the current operating system", function()
+    local system = vim.uv.os_uname().sysname
+    assert.are.equal(system == "Windows_NT", Util.is_windows())
+    assert.are.equal(system == "Darwin", Util.is_mac())
+  end)
+
+  it("reports no child process for a missing terminal", function()
+    assert.is_false(Util.has_child_process(nil))
+  end)
+end)
