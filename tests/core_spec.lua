@@ -6,7 +6,7 @@ local Support = require("support")
 
 describe("core", function()
   before_each(function()
-    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_insert = false }))
+    Terminaut.setup({ shell = { "sh" }, auto_insert = false })
   end)
   after_each(Support.cleanup)
 
@@ -26,6 +26,7 @@ describe("core", function()
     local id = assert(Terminaut.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, {
       cwd = "/",
       env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
+      auto_close = false,
     }))
     assert.is_true(vim.wait(3000, function()
       return Terminaut.list()[1].exited
@@ -101,8 +102,8 @@ describe("core", function()
     assert.are.equal(1, #Terminaut.list())
   end)
 
-  it("retains an exited terminal and its status by default", function()
-    local id = assert(Terminaut.create({ "sh", "-c", "exit 7" }))
+  it("retains an exited terminal and its status when auto_close is disabled", function()
+    local id = assert(Terminaut.create({ "sh", "-c", "exit 7" }, { auto_close = false }))
     assert.is_true(vim.wait(3000, function()
       return Terminaut.list()[1].exited
     end))
@@ -111,7 +112,7 @@ describe("core", function()
   end)
 
   it("honors global auto_close and per-terminal overrides", function()
-    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_close = true }))
+    Terminaut.setup({ shell = { "sh" }, auto_close = true })
     assert(Terminaut.create({ "sh", "-c", "exit 0" }))
     assert.is_true(vim.wait(3000, function()
       return #Terminaut.list() == 0
@@ -135,12 +136,12 @@ describe("core", function()
 
   it("restores state after shell or key setup failures", function()
     local original = assert(Terminaut.create())
-    assert(Terminaut.setup({ shell = { default = { "/nonexistent/terminaut-shell" } } }))
+    Terminaut.setup({ shell = { "/nonexistent/terminaut-shell" } })
     local id, err = Terminaut.create()
     assert.is_nil(id)
     assert.is_truthy(err:match("failed to start"))
     assert.are.equal(original, Terminaut.current())
-    assert(Terminaut.setup({ shell = { default = { "sh" } } }))
+    Terminaut.setup({ shell = { "sh" } })
     local keys = require("terminaut.panel")
     local setup = keys.setup_terminal_keys
     keys.setup_terminal_keys = function() error("simulated mapping failure") end
@@ -154,7 +155,7 @@ describe("core", function()
 
   it("names unnamed terminals after the configured shell", function()
     for _, shell in ipairs({ { "/bin/sh", "-i" }, "/bin/sh -i" }) do
-      assert(Terminaut.setup({ shell = { default = shell } }))
+      Terminaut.setup({ shell = shell })
       local id = assert(Terminaut.create())
       assert.are.equal("sh", Terminaut.list()[1].name)
       Terminaut.close(id)
@@ -179,7 +180,7 @@ describe("core", function()
 
   it("reuses an exited command with the same identity", function()
     local cmd = { "sh", "-c", "exit 7" }
-    assert(Terminaut.focus(cmd, { count = 6 }))
+    assert(Terminaut.focus(cmd, { count = 6, auto_close = false }))
     local id = Terminaut.current()
     assert.is_true(vim.wait(3000, function()
       return Terminaut.list()[1].exited
@@ -207,18 +208,24 @@ end)
 
 describe("shell profiles", function()
   it("validates shell configuration", function()
-    assert.is_nil(Terminaut.setup({ shell = { detect = "yes" } }))
-    assert.is_nil(Terminaut.setup({ shell = { profiles = { { name = "broken", cmd = {} } } } }))
-    assert.is_nil(Terminaut.setup({ shell = { "sh" } }))
+    local notify = vim.notify
+    local messages = {}
+    vim.notify = function(message) messages[#messages + 1] = message end
+    Terminaut.setup({ shell = {} })
+    Terminaut.setup({ shell = 42 })
+    Terminaut.setup({ profiles = { { name = "broken", cmd = {} } } })
+    Terminaut.setup({ profiles = "invalid" })
+    vim.notify = notify
+    assert.are.equal(4, #messages)
   end)
 
-  it("offers only the platform's available built-in quick profiles", function()
+  it("always offers available built-in quick profiles", function()
     if vim.fn.has("win32") == 1 then
       require("mini.test").skip("requires Unix profile detection")
     end
     local exepath, tmux = vim.fn.exepath, vim.env.TMUX
     local ok, err = xpcall(function()
-      assert(Terminaut.setup({ shell = { detect = true } }))
+      Terminaut.setup({})
       vim.env.TMUX = nil
       vim.fn.exepath = function(name)
         local available = { bash = "/bin/bash", fish = "/usr/bin/fish", tmux = "/usr/bin/tmux" }
@@ -242,16 +249,13 @@ describe("shell profiles", function()
     local exepath, tmux = vim.fn.exepath, vim.env.TMUX
     local ok, err = xpcall(function()
       vim.fn.exepath = function(name) return name == "tmux" and "/usr/bin/tmux" or "" end
-      assert(Terminaut.setup({ shell = { detect = true } }))
+      Terminaut.setup({})
 
       vim.env.TMUX = "/tmp/tmux-123/default,1,0"
       local profiles = Core.shell_profiles()
       assert.are.equal(0, #profiles)
 
-      assert(Terminaut.setup({ shell = {
-        detect = true,
-        profiles = { { name = "tmux", cmd = { "tmux" } } },
-      } }))
+      Terminaut.setup({ profiles = { { name = "tmux", cmd = { "tmux" } } } })
       profiles = Core.shell_profiles()
       assert.are.equal(1, #profiles)
       assert.are.equal("tmux", profiles[1].name)
@@ -261,17 +265,16 @@ describe("shell profiles", function()
     if not ok then error(err) end
   end)
 
-  it("keeps configured profiles alongside detected defaults", function()
+  it("combines configured profiles with detected defaults", function()
     local exepath = vim.fn.exepath
-    vim.fn.exepath = function() return "" end
+    vim.fn.exepath = function(name) return name == "bash" and "/bin/bash" or "" end
     local ok, err = xpcall(function()
-      assert(Terminaut.setup({ shell = {
-        profiles = { { name = "Custom", cmd = { "bash", "-l" } } },
-      } }))
+      Terminaut.setup({ profiles = { { name = "Custom", cmd = { "bash", "-l" } } } })
       local profiles = Core.shell_profiles()
-      assert.are.equal(1, #profiles)
-      assert.are.equal("Custom", profiles[1].name)
-      assert.are.same({ "bash", "-l" }, profiles[1].cmd)
+      assert.are.equal(2, #profiles)
+      assert.are.equal("bash", profiles[1].name)
+      assert.are.equal("Custom", profiles[2].name)
+      assert.are.same({ "bash", "-l" }, profiles[2].cmd)
     end, debug.traceback)
     vim.fn.exepath = exepath
     if not ok then error(err) end

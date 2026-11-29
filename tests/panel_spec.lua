@@ -5,7 +5,7 @@ local Core = require("terminaut.core")
 local Panel = require("terminaut.panel")
 local Support = require("support")
 
-local function with_terminal(auto_insert, test, first_override)
+local function with_terminal(auto_insert, test, first_override, start_insert, first_start_override)
   if vim.fn.has("win32") == 1 then
     require("mini.test").skip("requires a Unix PTY")
   end
@@ -13,9 +13,9 @@ local function with_terminal(auto_insert, test, first_override)
   local root = vim.fn.getcwd()
   local command = ('vim.o.mouse = "a"; vim.opt.rtp:prepend(%q); ' ..
     '_G.test_editor = vim.api.nvim_get_current_win(); ' ..
-    'assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = %s })); ' ..
-    'assert(require("terminaut").create(nil, { auto_insert = %s }))')
-    :format(root, tostring(auto_insert), tostring(first_override))
+    'require("terminaut").setup({ shell = { "sh" }, start_insert = %s, auto_insert = %s, auto_close = false }); ' ..
+    'assert(require("terminaut").create(nil, { auto_insert = %s, start_insert = %s }))')
+    :format(root, tostring(start_insert ~= false), tostring(auto_insert), tostring(first_override), tostring(first_start_override))
   local job = vim.fn.jobstart({
     vim.v.progpath, "--listen", socket, "-u", "NONE", "-c", "lua " .. command,
   }, { pty = true, width = 80, height = 24, env = { TERM = "xterm-256color" } })
@@ -32,13 +32,13 @@ local function with_terminal(auto_insert, test, first_override)
     local function eval(code)
       return vim.rpcrequest(channel, "nvim_exec_lua", "return " .. code, {})
     end
-    local initial_auto = first_override
-    if initial_auto == nil then
-      initial_auto = auto_insert
+    local initial_insert = first_start_override
+    if initial_insert == nil then
+      initial_insert = start_insert ~= false
     end
     assert.is_true(vim.wait(3000, function()
       local ready, result = pcall(eval, '#require("terminaut").list() == 1 and ' ..
-        (initial_auto and 'vim.api.nvim_get_mode().mode == "t"' or 'vim.api.nvim_get_mode().mode ~= "t"'))
+        (initial_insert and 'vim.api.nvim_get_mode().mode == "t"' or 'vim.api.nvim_get_mode().mode ~= "t"'))
       return ready and result
     end, 20))
     test(job, channel, eval)
@@ -69,7 +69,7 @@ describe("terminal panel", function()
       list = vim.wo.list,
     }
     getmousepos = vim.fn.getmousepos
-    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_insert = false }))
+    Terminaut.setup({ shell = { "sh" }, auto_insert = false })
   end)
   after_each(function()
     vim.fn.getmousepos = getmousepos
@@ -140,11 +140,14 @@ describe("terminal panel", function()
   end)
 
   it("opens the shell picker with A from the sidebar", function()
-    assert(Terminaut.setup({
-      shell = { default = { "sh" }, detect = false, profiles = {
+    local exepath = vim.fn.exepath
+    vim.fn.exepath = function() return "" end
+    Terminaut.setup({
+      shell = { "sh" },
+      profiles = {
         { name = "Picked shell", cmd = { "sh" } },
-      } },
-    }))
+      },
+    })
     assert(Terminaut.create())
     assert(Terminaut.create())
     local selected
@@ -161,6 +164,7 @@ describe("terminal panel", function()
     vim.ui.select = select
     assert.are.equal("Select shell", selected.prompt)
     assert.are.equal("Picked shell", Terminaut.list()[3].name)
+    vim.fn.exepath = exepath
   end)
 
   it("renames and deletes the terminal under the sidebar cursor", function()
@@ -329,13 +333,13 @@ describe("panel keymaps", function()
 
   it("installs custom buffer-local mappings", function()
     local context
-    assert(Terminaut.setup({
-      shell = { default = { "sh" } },
+    Terminaut.setup({
+      shell = { "sh" },
       keys = {
-        q = false,
+        hide = false,
         custom = { "<F7>", function(ctx) context = ctx end, mode = "n" },
       },
-    }))
+    })
     local id = assert(Terminaut.create())
     local buf = Terminaut.list()[1].buf
     for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
@@ -354,14 +358,14 @@ describe("panel keymaps", function()
     local ok, err = pcall(function()
       child.lua([[
         local Terminaut = require("terminaut")
-        assert(Terminaut.setup({
-          shell = { default = { "sh" } },
+        Terminaut.setup({
+          shell = { "sh" },
           keys = {
             navigation = { "<C-l>", function()
               vim.schedule(function() vim.cmd.wincmd("l") end)
             end, mode = "t" },
           },
-        }))
+        })
         assert(Terminaut.create())
         assert(Terminaut.create())
       ]])
@@ -383,7 +387,7 @@ describe("panel keymaps", function()
       child.api.nvim_set_current_win(panel)
       assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
       child.type_keys("<Esc>", "<Esc>")
-      child.lua([[assert(require("terminaut").setup({ auto_insert = false, shell = { default = { "sh" } } }))]])
+      child.lua([[require("terminaut").setup({ auto_insert = false, shell = { "sh" } })]])
       child.cmd("wincmd k")
       child.api.nvim_set_current_win(panel)
       assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
@@ -400,7 +404,7 @@ describe("panel keymaps", function()
     local ok, err = xpcall(function()
       child.lua([[
         vim.o.mouse = "a"
-        assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = true }))
+        require("terminaut").setup({ shell = { "sh" }, auto_insert = true })
         assert(require("terminaut").create())
       ]])
       assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
@@ -423,7 +427,7 @@ describe("panel keymaps", function()
     child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
     local ok, err = pcall(function()
       child.lua([[
-        assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = false }))
+        require("terminaut").setup({ shell = { "sh" }, start_insert = false, auto_insert = false })
         assert(require("terminaut").create())
         require("terminaut.panel").new_terminal(0, 1, "l")
       ]])
@@ -444,7 +448,7 @@ describe("panel keymaps", function()
     child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
     local ok, err = pcall(function()
       child.lua([[
-        assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = true }))
+        require("terminaut").setup({ shell = { "sh" }, auto_insert = true })
         _G.editor = vim.api.nvim_get_current_win()
         assert(require("terminaut").create())
       ]])
@@ -467,8 +471,11 @@ describe("panel keymaps", function()
     end
   end)
 
-  it("supports default and legacy mappings", function()
-    assert(Terminaut.setup({ shell = { default = { "sh" } }, keys = { hide = { "x" }, custom = { "z", function() end, mode = "n" } } }))
+  it("supports default and custom mappings", function()
+    Terminaut.setup({ shell = { "sh" }, keys = {
+      hide = { "x", "hide", mode = "n" },
+      custom = { "z", function() end, mode = "n" },
+    } })
     assert(Terminaut.create())
     local buf = Terminaut.list()[1].buf
     assert.is_truthy(Support.mapping(buf, "n", "x"))
@@ -484,7 +491,7 @@ describe("panel keymaps", function()
   end)
 
   it("hides the panel without stopping the shell", function()
-    assert(Terminaut.setup({ shell = { default = { "sh" } } }))
+    Terminaut.setup({ shell = { "sh" } })
     assert(Terminaut.create())
     local terminal = Terminaut.list()[1]
     assert(Support.mapping(terminal.buf, "n", "q"))()
@@ -498,7 +505,7 @@ describe("panel keymaps", function()
     local ok, err = pcall(function()
       child.lua([[
         local Terminaut = require("terminaut")
-        assert(Terminaut.setup({ shell = { default = { "sh", "-c", "printf tests/panel_spec.lua" } }, auto_insert = false }))
+        Terminaut.setup({ shell = { "sh", "-c", "printf tests/panel_spec.lua" }, auto_insert = false, auto_close = false })
         _G.test_id = assert(Terminaut.create())
       ]])
       assert.is_true(child.lua_get([[vim.wait(3000, function() return require("terminaut").list()[1].exited end)]]))
@@ -524,9 +531,10 @@ describe("panel winbar mouse", function()
   it("opens the shell picker on a right click", function()
     with_terminal(true, function(job, channel, eval)
       vim.rpcrequest(channel, "nvim_exec_lua", [[
+        vim.fn.exepath = function() return "" end
         require("terminaut").setup({ shell = {
-          detect = false, profiles = { { name = "Test shell", cmd = { "sh" } } },
-        } })
+          "sh",
+        }, profiles = { { name = "Test shell", cmd = { "sh" } } } })
         vim.ui.select = function(items, _, callback)
           _G.shell_choices = items
           _G.choose_shell = callback
@@ -547,9 +555,9 @@ describe("panel winbar mouse", function()
     end)
   end)
 
-  for _, auto_insert in ipairs({ true, false }) do
-    it("respects auto_insert=" .. tostring(auto_insert) .. " after mouse release", function()
-      with_terminal(auto_insert, function(job, _, eval)
+  for _, start_insert in ipairs({ true, false }) do
+    it("respects start_insert=" .. tostring(start_insert) .. " after mouse release", function()
+      with_terminal(true, function(job, _, eval)
         local pos = eval("vim.fn.win_screenpos(vim.fn.win_getid())")
         local width = eval("vim.api.nvim_win_get_width(0)")
         local x, y = pos[2] + width - 2, pos[1]
@@ -562,12 +570,25 @@ describe("panel winbar mouse", function()
         mouse(job, x, y, true)
         vim.wait(100)
         assert.is_true(vim.wait(3000, function()
-          return eval(auto_insert and 'vim.api.nvim_get_mode().mode == "t"'
+          return eval(start_insert and 'vim.api.nvim_get_mode().mode == "t"'
             or 'vim.api.nvim_get_mode().mode ~= "t"')
         end, 20))
-      end)
+      end, nil, start_insert)
     end)
   end
+
+  it("uses start_insert on creation and auto_insert when refocusing", function()
+    with_terminal(true, function(_, channel, eval)
+      assert.are_not.equal("t", eval("vim.api.nvim_get_mode().mode"))
+      vim.rpcrequest(channel, "nvim_exec_lua", [[
+        vim.api.nvim_set_current_win(_G.test_editor)
+        require("terminaut").select(require("terminaut").current())
+      ]], {})
+      assert.is_true(vim.wait(1000, function()
+        return eval('vim.api.nvim_get_mode().mode == "t"')
+      end, 20))
+    end, nil, true, false)
+  end)
 
   it("enters terminal mode on a quick click", function()
     with_terminal(true, function(job, _, eval)

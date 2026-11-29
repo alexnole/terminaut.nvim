@@ -7,7 +7,7 @@ describe(":Terminaut", function()
   local notify
   before_each(function()
     notify = vim.notify
-    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_insert = false }))
+    Terminaut.setup({ shell = { "sh" }, auto_insert = false })
   end)
   after_each(function()
     vim.notify = notify
