@@ -7,11 +7,13 @@ local M = {}
 ---@field job integer
 ---@field exited boolean
 ---@field status? integer
+---@field initializing boolean
 
 ---@type table<integer, terminaut.Terminal>
 local terminals = {}
 local order = {}
 local identities = {}
+local start_insert_overrides = {}
 local auto_insert_overrides = {}
 local next_id = 0
 local on_change = function() end
@@ -85,6 +87,16 @@ function M.auto_insert_enabled(id)
   return enabled
 end
 
+---@param id integer
+---@return boolean
+function M.start_insert_enabled(id)
+  local enabled = start_insert_overrides[id]
+  if enabled == nil then
+    return require("terminaut.config").opts.start_insert
+  end
+  return enabled
+end
+
 ---@param cmd? string|string[]
 ---@param opts? terminaut.CreateOpts
 local function identity(cmd, opts)
@@ -111,9 +123,10 @@ end
 
 ---@param terminal terminaut.Terminal
 ---@param win integer
-local function schedule_autoinsert(terminal, win)
+---@param enabled boolean
+local function schedule_insert(terminal, win, enabled)
   vim.schedule(function()
-    if M.auto_insert_enabled(terminal.id)
+    if enabled
       and terminals[terminal.id] == terminal
       and not terminal.exited
       and vim.api.nvim_get_current_win() == win
@@ -130,7 +143,13 @@ local function setup_autoinsert(terminal)
   vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
     buffer = terminal.buf,
     callback = function()
-      schedule_autoinsert(terminal, vim.api.nvim_get_current_win())
+      local enabled
+      if terminal.initializing then
+        enabled = M.start_insert_enabled(terminal.id)
+      else
+        enabled = M.auto_insert_enabled(terminal.id)
+      end
+      schedule_insert(terminal, vim.api.nvim_get_current_win(), enabled)
     end,
   })
 end
@@ -174,10 +193,13 @@ function M.create(cmd, opts)
   if opts.auto_close == nil then
     opts.auto_close = Config.opts.auto_close
   end
+  if opts.start_insert == nil then
+    opts.start_insert = Config.opts.start_insert
+  end
   local id = next_id + 1
   local name = opts.name
   if name == nil then
-    local shell = cmd or Config.opts.shell.default or vim.o.shell
+    local shell = cmd or Config.opts.shell
     shell = type(shell) == "table" and shell[1] or shell:match("^%s*(%S+)")
     name = vim.fn.fnamemodify(shell, ":t")
   end
@@ -189,9 +211,10 @@ function M.create(cmd, opts)
   local previous = M.current
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "hide"
-  local terminal = { id = id, name = name, buf = buf, job = 0, exited = false }
+  local terminal = { id = id, name = name, buf = buf, job = 0, exited = false, initializing = true }
   terminals[id] = terminal
   identities[id] = key
+  start_insert_overrides[id] = opts.start_insert
   auto_insert_overrides[id] = opts.auto_insert
   order[#order + 1] = id
   M.current = id
@@ -209,7 +232,7 @@ function M.create(cmd, opts)
   local ok, job = pcall(vim.api.nvim_buf_call, buf, function()
     local env_opts = opts.env
     if type(cmd) == "table" and cmd.env then env_opts = cmd.env end
-    return vim.fn.jobstart(cmd or Config.opts.shell.default or vim.o.shell, {
+    return vim.fn.jobstart(cmd or Config.opts.shell, {
       term = true,
       cwd = opts.cwd,
       env = env_opts,
@@ -232,11 +255,12 @@ function M.create(cmd, opts)
     return nil, "failed to configure terminal keys: " .. tostring(keys_err)
   end
   on_change("selected")
+  terminal.initializing = false
   if leaving_terminal then
     local win = vim.api.nvim_get_current_win()
     -- Let the previous terminal finish leaving terminal mode first.
     vim.defer_fn(function()
-      schedule_autoinsert(terminal, win)
+      schedule_insert(terminal, win, M.start_insert_enabled(terminal.id))
     end, 10)
   end
   return id
@@ -286,6 +310,7 @@ remove = function(id)
   local index = assert(index_of(id))
   terminals[id] = nil
   identities[id] = nil
+  start_insert_overrides[id] = nil
   auto_insert_overrides[id] = nil
   table.remove(order, index)
   if M.current == id then
@@ -494,13 +519,11 @@ local function win_profiles()
 end
 
 function M.shell_profiles()
-  local config = require("terminaut.config").opts.shell
+  local config = require("terminaut.config").opts
   local profiles, by_name = {}, {}
-  if config.detect then
-    local detected = require("terminaut.util").is_windows() and win_profiles() or unix_profiles()
-    for _, profile in ipairs(detected) do
-      add(profiles, by_name, profile.name, profile.cmd, profile)
-    end
+  local detected = require("terminaut.util").is_windows() and win_profiles() or unix_profiles()
+  for _, profile in ipairs(detected) do
+    add(profiles, by_name, profile.name, profile.cmd, profile)
   end
   for _, profile in ipairs(config.profiles or {}) do
     local cmd = profile.cmd or profile.path
