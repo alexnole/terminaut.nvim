@@ -1,3 +1,5 @@
+local Terminaut = require("terminaut")
+
 local M = {}
 
 local handlers = {}
@@ -6,7 +8,7 @@ function handlers.new(parts)
   if #parts > 0 then
     return nil, "usage: Terminaut new"
   end
-  return require("terminaut").create()
+  return Terminaut.create()
 end
 
 for _, action in ipairs({ "show", "hide", "toggle" }) do
@@ -14,7 +16,7 @@ for _, action in ipairs({ "show", "hide", "toggle" }) do
     if #parts > 0 then
       return nil, action .. " takes no arguments"
     end
-    return require("terminaut")[action]()
+    return Terminaut[action]()
   end
 end
 
@@ -23,48 +25,46 @@ function handlers.select(parts)
   if not id or #parts ~= 1 then
     return nil, "usage: Terminaut select {id}"
   end
-  return require("terminaut").select(id)
+  return Terminaut.select(id)
 end
 
 function handlers.rename(parts)
-  local api = require("terminaut")
   local id = tonumber(parts[1])
   if id then
     table.remove(parts, 1)
   else
-    id = api.current()
+    id = Terminaut.current()
   end
   if not id then
     return nil, "no current terminal"
   end
-  return api.rename(id, table.concat(parts, " "))
+  return Terminaut.rename(id, table.concat(parts, " "))
 end
 
 function handlers.close(parts)
-  local api = require("terminaut")
   local id = tonumber(parts[1])
   if #parts > 1 or (#parts == 1 and not id) then
     return nil, "usage: Terminaut close [id]"
   end
-  id = id or api.current()
+  id = id or Terminaut.current()
   if not id then
     return nil, "no current terminal"
   end
-  return api.close(id)
+  return Terminaut.close(id)
 end
 
 function handlers.move(parts)
-  local api = require("terminaut")
   local id = tonumber(parts[1])
   if #parts == 1 then
-    if not api.current() then
+    local current = Terminaut.current()
+    if not current then
       return nil, "no current terminal"
     end
     if id then
-      return api.move(api.current(), id)
+      return Terminaut.move(current, id)
     end
   elseif #parts == 2 and id and tonumber(parts[2]) then
-    return api.move(id, tonumber(parts[2]))
+    return Terminaut.move(id, tonumber(parts[2]))
   end
   return nil, "usage: Terminaut move [id] {position}"
 end

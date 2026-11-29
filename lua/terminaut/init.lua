@@ -1,13 +1,14 @@
 local M = {}
 
-local Terminal = require("terminaut.terminal")
-local UI = require("terminaut.ui")
+local Terminal = require("terminaut.core")
+local Panel = require("terminaut.panel")
+local Config = require("terminaut.config")
 
 Terminal.on_change(function(event)
   if event == "selected" then
-    UI.show()
+    Panel.show()
   else
-    UI.refresh()
+    Panel.refresh()
   end
 end)
 
@@ -46,12 +47,11 @@ end)
 ---@return boolean? ok
 ---@return string? err
 function M.setup(opts)
-  local ok, err = require("terminaut.config").setup(opts)
+  local ok, err = Config.setup(opts)
   if not ok then
     vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
     return nil, err
   end
-  require("terminaut.commands").setup()
   return true
 end
 
@@ -59,20 +59,14 @@ end
 ---@param opts? terminaut.CreateOpts
 ---@return integer? id
 ---@return string? err
-function M.create(cmd, opts)
-  return Terminal.create(cmd, opts)
-end
+M.create = Terminal.create
 
 ---@return boolean? ok
 ---@return string? err
-function M.show()
-  return require("terminaut.ui").show()
-end
+M.show = Panel.show
 
 ---@return boolean ok
-function M.hide()
-  return require("terminaut.ui").hide()
-end
+M.hide = Panel.hide
 
 ---@param cmd? string|string[]
 ---@param opts? terminaut.CreateOpts
@@ -85,7 +79,7 @@ function M.toggle(cmd, opts)
     return id and true or nil, err
   end
   if vim.fn.bufwinid(terminal.buf) ~= -1 then
-    return UI.hide()
+    return Panel.hide()
   end
   return Terminal.select(terminal.id)
 end
@@ -101,7 +95,7 @@ function M.focus(cmd, opts)
     return id and true or nil, err
   end
   if vim.api.nvim_get_current_buf() == terminal.buf then
-    return UI.hide()
+    return Panel.hide()
   end
   return Terminal.select(terminal.id)
 end
@@ -109,41 +103,31 @@ end
 ---@param id integer
 ---@return boolean? ok
 ---@return string? err
-function M.select(id)
-  return require("terminaut.terminal").select(id)
-end
+M.select = Terminal.select
 
 ---@param id integer
 ---@param name string
 ---@return boolean? ok
 ---@return string? err
-function M.rename(id, name)
-  return require("terminaut.terminal").rename(id, name)
-end
+M.rename = Terminal.rename
 
 ---@param id integer
 ---@return boolean? ok
 ---@return string? err
-function M.close(id)
-  return require("terminaut.terminal").close(id)
-end
+M.close = Terminal.close
 
 ---@param id integer
 ---@param position integer 1-based destination
 ---@return boolean? ok
 ---@return string? err
-function M.move(id, position)
-  return require("terminaut.terminal").move(id, position)
-end
+M.move = Terminal.move
 
 ---@return terminaut.Terminal[]
-function M.list()
-  return require("terminaut.terminal").list()
-end
+M.list = Terminal.list
 
 ---@return integer?
 function M.current()
-  return require("terminaut.terminal").current
+  return Terminal.current
 end
 
 return M
