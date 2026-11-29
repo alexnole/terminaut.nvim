@@ -127,7 +127,8 @@ end
 ---@param enabled boolean
 local function schedule_insert(terminal, win, enabled)
   vim.schedule(function()
-    if enabled
+    if
+      enabled
       and terminals[terminal.id] == terminal
       and not terminal.exited
       and vim.api.nvim_get_current_win() == win
@@ -232,7 +233,9 @@ function M.create(cmd, opts)
   })
   local ok, job = pcall(vim.api.nvim_buf_call, buf, function()
     local env_opts = opts.env
-    if type(cmd) == "table" and cmd.env then env_opts = cmd.env end
+    if type(cmd) == "table" and cmd.env then
+      env_opts = cmd.env
+    end
     return vim.fn.jobstart(cmd or Config.opts.shell, {
       term = true,
       cwd = opts.cwd,
@@ -336,8 +339,12 @@ end
 local function add(profiles, by_name, name, cmd, opts)
   opts = opts or {}
   local profile = { name = name, cmd = vim.deepcopy(cmd) }
-  if opts.env then profile.env = vim.deepcopy(opts.env) end
-  if opts.unsafe then profile.unsafe = true end
+  if opts.env then
+    profile.env = vim.deepcopy(opts.env)
+  end
+  if opts.unsafe then
+    profile.unsafe = true
+  end
   local index = by_name[name]
   if index then
     profiles[index] = profile
@@ -398,17 +405,25 @@ local function win_profiles()
   -- Keep the built-in profile ordering from VS Code.
   local pwsh_paths = {}
   local function add_pwsh_versions(program_files, preview)
-    if not program_files then return end
+    if not program_files then
+      return
+    end
     local root = program_files .. "\\PowerShell"
     local ok, entries = pcall(vim.fn.readdir, root)
-    if not ok then return end
+    if not ok then
+      return
+    end
     local versions = {}
     for _, entry in ipairs(entries) do
       local version_name = preview and entry:match("^(%d+)%-preview$") or entry:match("^(%d+)$")
       local version = tonumber(version_name)
-      if version then versions[#versions + 1] = { entry = entry, version = version } end
+      if version then
+        versions[#versions + 1] = { entry = entry, version = version }
+      end
     end
-    table.sort(versions, function(a, b) return a.version > b.version end)
+    table.sort(versions, function(a, b)
+      return a.version > b.version
+    end)
     for _, item in ipairs(versions) do
       pwsh_paths[#pwsh_paths + 1] = root .. "\\" .. item.entry .. "\\pwsh.exe"
     end
@@ -474,11 +489,17 @@ local function win_profiles()
   -- Find Git Bash from Git on PATH and VS Code's common install locations.
   local git_dirs = {}
   local git_exe = vim.fn.exepath("git.exe")
-  if git_exe ~= "" then git_dirs[#git_dirs + 1] = vim.fn.fnamemodify(git_exe, ":h:h:h") end
-  for _, key in ipairs({ "ProgramW6432", "ProgramFiles", "ProgramFiles(x86)" }) do
-    if vim.env[key] then git_dirs[#git_dirs + 1] = vim.env[key] end
+  if git_exe ~= "" then
+    git_dirs[#git_dirs + 1] = vim.fn.fnamemodify(git_exe, ":h:h:h")
   end
-  if localapp then git_dirs[#git_dirs + 1] = localapp .. "\\Program" end
+  for _, key in ipairs({ "ProgramW6432", "ProgramFiles", "ProgramFiles(x86)" }) do
+    if vim.env[key] then
+      git_dirs[#git_dirs + 1] = vim.env[key]
+    end
+  end
+  if localapp then
+    git_dirs[#git_dirs + 1] = localapp .. "\\Program"
+  end
 
   local bash_paths = {}
   for _, dir in ipairs(git_dirs) do
@@ -499,10 +520,12 @@ local function win_profiles()
   local wsl = sysdir .. "\\wsl.exe"
   if exists(wsl) then
     local ok, result = pcall(function()
-      return vim.system({ wsl, "-l", "-q" }, {
-        env = { WSL_UTF8 = "0" },
-        text = false,
-      }):wait(1000)
+      return vim
+        .system({ wsl, "-l", "-q" }, {
+          env = { WSL_UTF8 = "0" },
+          text = false,
+        })
+        :wait(1000)
     end)
     if ok and result and result.code == 0 and result.stdout then
       local output = vim.iconv(result.stdout, "utf-16le", "utf-8") or ""
@@ -536,6 +559,5 @@ function M.shell_profiles()
   end
   return profiles
 end
-
 
 return M

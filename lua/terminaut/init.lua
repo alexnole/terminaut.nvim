@@ -1,8 +1,8 @@
 local M = {}
 
-local Terminal = require("terminaut.core")
-local Panel = require("terminaut.panel")
 local Config = require("terminaut.config")
+local Panel = require("terminaut.panel")
+local Terminal = require("terminaut.core")
 
 Terminal.on_change(function(event)
   if event == "selected" then

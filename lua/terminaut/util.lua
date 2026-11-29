@@ -36,13 +36,15 @@ function M.has_child_process(terminal)
     local ok, lines = pcall(vim.fn.systemlist, { "ps", "-o", "ppid=", "-ax" })
     if ok and vim.v.shell_error == 0 then
       for _, line in ipairs(lines) do
-        if tonumber(line) == pid then return true end
+        if tonumber(line) == pid then
+          return true
+        end
       end
     end
   elseif M.is_windows() then
     local command = (
       "Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq %d } "
-        .. "| Select-Object -First 1 -ExpandProperty ProcessId"
+      .. "| Select-Object -First 1 -ExpandProperty ProcessId"
     ):format(pid)
     local ok, lines = pcall(vim.fn.systemlist, { "powershell", "-NoProfile", "-Command", command })
     return ok and vim.v.shell_error == 0 and lines[1] ~= nil and lines[1]:match("%S") ~= nil

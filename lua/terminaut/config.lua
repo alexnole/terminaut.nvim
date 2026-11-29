@@ -1,6 +1,7 @@
 local M = {}
 
-local key_options = { mode = true, desc = true, expr = true, silent = true, nowait = true, remap = true, replace_keycodes = true }
+local key_options =
+  { mode = true, desc = true, expr = true, silent = true, nowait = true, remap = true, replace_keycodes = true }
 local actions = { term_normal = true, hide = true, open_file = true }
 
 ---@class terminaut.Config
@@ -31,9 +32,15 @@ local defaults = {
 M.opts = vim.deepcopy(defaults)
 
 local function validate_key(name, spec, seen)
-  if type(name) ~= "string" then return nil, "invalid key mapping: " .. tostring(name) end
-  if type(spec) ~= "table" then return nil, "invalid key mapping: " .. name end
-  if type(spec[1]) ~= "string" or spec[1] == "" then return nil, "key must be a nonempty string: " .. name end
+  if type(name) ~= "string" then
+    return nil, "invalid key mapping: " .. tostring(name)
+  end
+  if type(spec) ~= "table" then
+    return nil, "invalid key mapping: " .. name
+  end
+  if type(spec[1]) ~= "string" or spec[1] == "" then
+    return nil, "key must be a nonempty string: " .. name
+  end
   if type(spec[2]) ~= "function" and type(spec[2]) ~= "string" then
     return nil, "key action must be a function or string: " .. name
   end
@@ -53,10 +60,14 @@ local function validate_key(name, spec, seen)
     end
   end
   local modes = type(spec.mode) == "table" and spec.mode or { spec.mode or "n" }
-  if #modes == 0 then return nil, "key mode must not be empty: " .. name end
+  if #modes == 0 then
+    return nil, "key mode must not be empty: " .. name
+  end
   local lhs = vim.api.nvim_replace_termcodes(spec[1], true, true, true)
   for _, mode in ipairs(modes) do
-    if mode ~= "n" and mode ~= "t" then return nil, "key mode must be n or t: " .. name end
+    if mode ~= "n" and mode ~= "t" then
+      return nil, "key mode must be n or t: " .. name
+    end
     local key = mode .. ":" .. lhs
     if seen[key] then
       return nil, ("duplicate key mapping %s in mode %s (%s and %s)"):format(spec[1], mode, seen[key], name)
@@ -72,14 +83,18 @@ function M.resolve_keys(keys)
   end
   local mappings, seen = {}, {}
   local names = vim.tbl_keys(keys)
-  table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
+  table.sort(names, function(a, b)
+    return tostring(a) < tostring(b)
+  end)
   for _, name in ipairs(names) do
     if keys[name] ~= false then
       local spec = keys[name]
       local ok
       local err
       ok, err = validate_key(name, spec, seen)
-      if not ok then return nil, err end
+      if not ok then
+        return nil, err
+      end
       mappings[#mappings + 1] = spec
     end
   end
@@ -93,10 +108,16 @@ function M.setup(opts)
     vim.notify(message, vim.log.levels.ERROR, { title = "Terminaut" })
   end
   local function command_valid(cmd)
-    if type(cmd) == "string" then return cmd:match("%S") ~= nil end
-    if type(cmd) ~= "table" or not vim.islist(cmd) or #cmd == 0 then return false end
+    if type(cmd) == "string" then
+      return cmd:match("%S") ~= nil
+    end
+    if type(cmd) ~= "table" or not vim.islist(cmd) or #cmd == 0 then
+      return false
+    end
     for _, arg in ipairs(cmd) do
-      if type(arg) ~= "string" or arg == "" then return false end
+      if type(arg) ~= "string" or arg == "" then
+        return false
+      end
     end
     return true
   end
@@ -107,9 +128,7 @@ function M.setup(opts)
     return invalid("profiles must be a list")
   end
   for _, profile in ipairs(merged.profiles) do
-    if type(profile) ~= "table" or type(profile.name) ~= "string"
-      or not profile.name:match("%S")
-    then
+    if type(profile) ~= "table" or type(profile.name) ~= "string" or not profile.name:match("%S") then
       return invalid("shell profiles require a name")
     end
     if profile.cmd ~= nil and not command_valid(profile.cmd) then
@@ -131,8 +150,11 @@ function M.setup(opts)
   if type(merged.height) ~= "number" or merged.height < 1 or merged.height % 1 ~= 0 then
     return invalid("height must be a positive integer")
   end
-  if type(merged.sidebar) ~= "table" or type(merged.sidebar.width) ~= "number"
-    or merged.sidebar.width < 1 or merged.sidebar.width % 1 ~= 0
+  if
+    type(merged.sidebar) ~= "table"
+    or type(merged.sidebar.width) ~= "number"
+    or merged.sidebar.width < 1
+    or merged.sidebar.width % 1 ~= 0
   then
     return invalid("sidebar width must be a positive integer")
   end

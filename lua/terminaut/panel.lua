@@ -30,11 +30,9 @@ local function clean_window(win)
 end
 
 local function setup_sidebar_highlight()
-  local group = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false }).bg
-    and "CursorLine" or "PmenuSel"
+  local group = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false }).bg and "CursorLine" or "PmenuSel"
   local existing = vim.api.nvim_get_hl(0, { name = "TerminautCursorLine", link = true })
-  if not next(existing) or existing.link == "CursorLine" or existing.link == "PmenuSel"
-  then
+  if not next(existing) or existing.link == "CursorLine" or existing.link == "PmenuSel" then
     vim.api.nvim_set_hl(0, "TerminautCursorLine", { link = group })
   end
 end
@@ -58,9 +56,12 @@ local function enter_after_mouse_release(terminal_id, initial)
           enabled = Terminal.auto_insert_enabled(id)
         end
       end
-      if terminal and enabled
+      if
+        terminal
+        and enabled
         and not terminal.exited
-        and valid(clicked_panel) and panel == clicked_panel
+        and valid(clicked_panel)
+        and panel == clicked_panel
         and Terminal.current == id
         and vim.api.nvim_get_current_win() == clicked_panel
         and vim.api.nvim_get_current_buf() == terminal.buf
@@ -76,7 +77,9 @@ local function select_line(mouse)
   local entry = Terminal.list()[vim.api.nvim_win_get_cursor(sidebar)[1]]
   if entry then
     if mouse then
-      enter_after_mouse_release(function() return entry.id end)
+      enter_after_mouse_release(function()
+        return entry.id
+      end)
     end
     Terminal.select(entry.id)
   end
@@ -96,11 +99,17 @@ function M.new_terminal(_, _, button)
       end
       vim.ui.select(profiles, {
         prompt = "Select shell",
-        format_item = function(profile) return profile.name end,
+        format_item = function(profile)
+          return profile.name
+        end,
       }, function(profile)
-        if not profile then return end
+        if not profile then
+          return
+        end
         local id, err = Terminal.create(profile.cmd, { name = profile.name, env = profile.env })
-        if not id then vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" }) end
+        if not id then
+          vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
+        end
       end)
     end)
     return
@@ -109,7 +118,9 @@ function M.new_terminal(_, _, button)
     return
   end
   local created
-  enter_after_mouse_release(function() return created end, true)
+  enter_after_mouse_release(function()
+    return created
+  end, true)
   vim.schedule(function()
     local id, err = Terminal.create()
     created = id
@@ -158,8 +169,7 @@ function M.refresh()
       watch_windows()
     end
     local name = current.name:gsub("%%", "%%%%")
-    vim.wo[panel].winbar = "%=%#Title# " .. name
-      .. "  %@v:lua.require'terminaut.panel'.new_terminal@%X%* "
+    vim.wo[panel].winbar = "%=%#Title# " .. name .. "  %@v:lua.require'terminaut.panel'.new_terminal@%X%* "
     return
   end
   vim.wo[panel].winbar = ""
@@ -192,20 +202,28 @@ end
 local function editor_window(file)
   local windows = vim.api.nvim_tabpage_list_wins(0)
   for _, win in ipairs(windows) do
-    if win ~= panel and win ~= sidebar and vim.api.nvim_win_get_config(win).relative == ""
+    if
+      win ~= panel
+      and win ~= sidebar
+      and vim.api.nvim_win_get_config(win).relative == ""
       and vim.api.nvim_win_get_buf(win) == file
     then
       return win
     end
   end
-  if valid(editor) and vim.api.nvim_win_get_tabpage(editor) == vim.api.nvim_get_current_tabpage()
+  if
+    valid(editor)
+    and vim.api.nvim_win_get_tabpage(editor) == vim.api.nvim_get_current_tabpage()
     and vim.api.nvim_win_get_config(editor).relative == ""
     and vim.bo[vim.api.nvim_win_get_buf(editor)].buftype == ""
   then
     return editor
   end
   for _, win in ipairs(windows) do
-    if win ~= panel and win ~= sidebar and vim.api.nvim_win_get_config(win).relative == ""
+    if
+      win ~= panel
+      and win ~= sidebar
+      and vim.api.nvim_win_get_config(win).relative == ""
       and vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ""
     then
       return win
@@ -239,7 +257,10 @@ local function restore_panel()
   local restored_panel = panel
   local generation = focus_generation
   vim.schedule(function()
-    if generation == focus_generation and panel == restored_panel and valid(target)
+    if
+      generation == focus_generation
+      and panel == restored_panel
+      and valid(target)
       and vim.api.nvim_get_current_win() == restored_panel
     then
       vim.api.nvim_set_current_win(target)
@@ -404,9 +425,13 @@ function M.setup_sidebar_keys(buf, win, select_sidebar_line)
   end, { buffer = buf, silent = true, desc = "Pick terminal shell" })
   vim.keymap.set("n", "r", function()
     local terminal = current_terminal()
-    if not terminal then return end
+    if not terminal then
+      return
+    end
     vim.ui.input({ prompt = "Rename terminal: ", default = terminal.name }, function(name)
-      if name == nil then return end
+      if name == nil then
+        return
+      end
       local ok, err = Terminal.rename(terminal.id, name)
       if not ok then
         vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
@@ -454,6 +479,5 @@ function M.setup_sidebar_keys(buf, win, select_sidebar_line)
     select_line(true)
   end, { buffer = buf, silent = true, desc = "Open terminal" })
 end
-
 
 return M
