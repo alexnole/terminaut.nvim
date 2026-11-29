@@ -1,7 +1,5 @@
 local Config = require("terminaut.config")
-local Terminal = require("terminaut.terminal")
-local Keys = require("terminaut.keys")
-
+local Terminal = require("terminaut.core")
 local M = {}
 local panel, sidebar, sidebar_buf, editor
 local hiding = false
@@ -83,7 +81,7 @@ end
 function M.new_terminal(_, _, button)
   if button == "r" then
     vim.schedule(function()
-      local profiles = require("terminaut.shells").list()
+      local profiles = Terminal.shell_profiles()
       if #profiles == 0 then
         vim.notify("No shell profiles available", vim.log.levels.WARN, { title = "Terminaut" })
         return
@@ -153,7 +151,7 @@ function M.refresh()
     end
     local name = current.name:gsub("%%", "%%%%")
     vim.wo[panel].winbar = "%=%#Title# " .. name
-      .. "  %@v:lua.require'terminaut.ui'.new_terminal@%X%* "
+      .. "  %@v:lua.require'terminaut.panel'.new_terminal@%X%* "
     return
   end
   vim.wo[panel].winbar = ""
@@ -254,13 +252,13 @@ create_sidebar = function()
   vim.api.nvim_win_set_buf(sidebar, sidebar_buf)
   clean_window(sidebar)
   setup_sidebar_highlight()
-  vim.wo[sidebar].winbar = "%@v:lua.require'terminaut.ui'.focus_sidebar@%#Title# Terminals%*%=%X"
+  vim.wo[sidebar].winbar = "%@v:lua.require'terminaut.panel'.focus_sidebar@%#Title# Terminals%*%=%X"
   vim.wo[sidebar].wrap = false
   vim.wo[sidebar].cursorline = true
   vim.wo[sidebar].cursorlineopt = "line"
   vim.wo[sidebar].winhighlight = "CursorLine:TerminautCursorLine"
   vim.wo[sidebar].winfixwidth = true
-  Keys.setup_sidebar(sidebar_buf, sidebar, select_line)
+  M.setup_sidebar_keys(sidebar_buf, sidebar, select_line)
 end
 
 watch_windows = function()
@@ -324,11 +322,126 @@ function M.hide()
   return true
 end
 
-function M.toggle()
-  if valid(panel) then
-    return M.hide()
+local Actions = {}
+local double_escape_ns = 200 * 1e6
+
+function Actions.term_normal(ctx)
+  local now = vim.uv.hrtime()
+  if ctx.last_escape and now - ctx.last_escape < double_escape_ns then
+    ctx.last_escape = nil
+    return "<C-\\><C-n>"
   end
-  return M.show()
+  ctx.last_escape = now
+  return "<Esc>"
 end
+
+function Actions.hide()
+  M.hide()
+end
+
+function Actions.open_file()
+  local file = vim.fn.findfile(vim.fn.expand("<cfile>"), "**")
+  if file == "" then
+    vim.notify("No file under cursor", vim.log.levels.WARN, { title = "Terminaut" })
+    return
+  end
+  M.hide()
+  vim.schedule(function()
+    vim.cmd.edit({ args = { file } })
+  end)
+end
+
+---@param terminal terminaut.Terminal
+function M.setup_terminal_keys(terminal)
+  local mappings = assert(Config.resolve_keys(Config.opts.keys))
+  local ctx = { id = terminal.id, buf = terminal.buf }
+  vim.api.nvim_create_autocmd("TermLeave", {
+    buffer = terminal.buf,
+    callback = function()
+      ctx.last_escape = nil
+    end,
+  })
+
+  for _, spec in ipairs(mappings) do
+    local opts = vim.deepcopy(spec)
+    opts[1], opts[2], opts.mode = nil, nil, nil
+    opts.buffer = terminal.buf
+    opts.silent = opts.silent ~= false
+    local action = spec[2]
+    if type(action) == "string" and Actions[action] then
+      action = Actions[action]
+    end
+    if type(action) == "function" then
+      local fn = action
+      action = function()
+        return fn(ctx)
+      end
+    end
+    vim.keymap.set(spec.mode or "n", spec[1], action, opts)
+  end
+end
+
+---@param buf integer
+---@param win integer
+---@param select_line fun(mouse?: boolean)
+function M.setup_sidebar_keys(buf, win, select_line)
+  local function current_terminal()
+    return Terminal.list()[vim.api.nvim_win_get_cursor(win)[1]]
+  end
+  vim.keymap.set("n", "a", function()
+    M.new_terminal(0, 0, "l")
+  end, { buffer = buf, silent = true, desc = "Create default terminal" })
+  vim.keymap.set("n", "A", function()
+    M.new_terminal(0, 0, "r")
+  end, { buffer = buf, silent = true, desc = "Pick terminal shell" })
+  vim.keymap.set("n", "r", function()
+    local terminal = current_terminal()
+    if not terminal then return end
+    vim.ui.input({ prompt = "Rename terminal: ", default = terminal.name }, function(name)
+      if name == nil then return end
+      local ok, err = Terminal.rename(terminal.id, name)
+      if not ok then
+        vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
+      end
+    end)
+  end, { buffer = buf, silent = true, desc = "Rename terminal" })
+  vim.keymap.set("n", "d", function()
+    local terminal = current_terminal()
+    if not terminal then return end
+    local function close()
+      if Terminal.get(terminal.id) then
+        Terminal.close(terminal.id)
+      end
+    end
+    if Terminal.has_child_process(terminal.id) then
+      vim.ui.select({ "Yes", "No" }, {
+        prompt = ("Close %s? A process is still running"):format(terminal.name),
+      }, function(choice)
+        if choice == "Yes" then close() end
+      end)
+    else
+      close()
+    end
+  end, { buffer = buf, silent = true, desc = "Delete terminal" })
+  vim.keymap.set("n", "<CR>", select_line, { buffer = buf, silent = true, desc = "Select terminal" })
+  vim.keymap.set("n", "<LeftMouse>", function()
+    local mouse = vim.fn.getmousepos()
+    if mouse.winid ~= win or mouse.line < 1 then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<LeftMouse>", true, false, true), "n", false)
+      return
+    end
+    vim.api.nvim_win_set_cursor(win, { mouse.line, 0 })
+  end, { buffer = buf, silent = true, desc = "Select sidebar row" })
+  vim.keymap.set("n", "<2-LeftMouse>", function()
+    local mouse = vim.fn.getmousepos()
+    if mouse.winid ~= win or mouse.line < 1 then
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<2-LeftMouse>", true, false, true), "n", false)
+      return
+    end
+    vim.api.nvim_win_set_cursor(win, { mouse.line, 0 })
+    select_line(true)
+  end, { buffer = buf, silent = true, desc = "Open terminal" })
+end
+
 
 return M
