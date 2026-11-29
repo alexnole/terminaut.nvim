@@ -40,7 +40,7 @@ local function setup_sidebar_highlight()
 end
 
 ---@param terminal_id fun(): integer?
-local function enter_after_mouse_release(terminal_id)
+local function enter_after_mouse_release(terminal_id, initial)
   local clicked_panel = panel
   vim.on_key(function(_, typed)
     if not vim.fn.keytrans(typed or ""):match("^<%d*%-?LeftRelease>$") then
@@ -50,7 +50,15 @@ local function enter_after_mouse_release(terminal_id)
     vim.schedule(function()
       local id = terminal_id()
       local terminal = id and Terminal.get(id)
-      if terminal and Terminal.auto_insert_enabled(id)
+      local enabled
+      if id then
+        if initial then
+          enabled = Terminal.start_insert_enabled(id)
+        else
+          enabled = Terminal.auto_insert_enabled(id)
+        end
+      end
+      if terminal and enabled
         and not terminal.exited
         and valid(clicked_panel) and panel == clicked_panel
         and Terminal.current == id
@@ -101,7 +109,7 @@ function M.new_terminal(_, _, button)
     return
   end
   local created
-  enter_after_mouse_release(function() return created end)
+  enter_after_mouse_release(function() return created end, true)
   vim.schedule(function()
     local id, err = Terminal.create()
     created = id
