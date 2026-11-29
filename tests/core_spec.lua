@@ -1,15 +1,19 @@
 ---@module 'luassert'
 
-local Terminaut = require("terminaut")
 local Core = require("terminaut.core")
+local MiniTest = package.loaded["mini.test"]
 local Support = require("support")
+local Terminaut = require("terminaut")
+
+local function setup_test()
+  Terminaut.setup({ shell = { "sh" }, auto_insert = false })
+end
 
 describe("core", function()
   before_each(function()
-    Terminaut.setup({ shell = { "sh" }, auto_insert = false })
+    Support.cleanup()
+    setup_test()
   end)
-  after_each(Support.cleanup)
-
   it("creates distinct terminals and preserves jobs while hidden", function()
     local first = assert(Terminaut.create(nil, { name = "shell" }))
     local second = assert(Terminaut.create(nil, { name = "shell" }))
@@ -23,11 +27,12 @@ describe("core", function()
 
   it("runs commands with the requested directory and environment", function()
     local result = vim.fn.tempname()
-    local id = assert(Terminaut.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, {
-      cwd = "/",
-      env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
-      auto_close = false,
-    }))
+    local id =
+      assert(Terminaut.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, {
+        cwd = "/",
+        env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
+        auto_close = false,
+      }))
     assert.is_true(vim.wait(3000, function()
       return Terminaut.list()[1].exited
     end))
@@ -144,7 +149,9 @@ describe("core", function()
     Terminaut.setup({ shell = { "sh" } })
     local keys = require("terminaut.panel")
     local setup = keys.setup_terminal_keys
-    keys.setup_terminal_keys = function() error("simulated mapping failure") end
+    keys.setup_terminal_keys = function()
+      error("simulated mapping failure")
+    end
     id, err = Terminaut.create()
     keys.setup_terminal_keys = setup
     assert.is_nil(id)
@@ -192,7 +199,7 @@ describe("core", function()
   end)
 
   it("loads terminal state without loading the UI", function()
-    local child = require("mini.test").new_child_neovim()
+    local child = MiniTest.new_child_neovim()
     child.start()
     local ok, err = pcall(function()
       child.lua("vim.opt.rtp:prepend(...)", { vim.fn.getcwd() })
@@ -207,10 +214,16 @@ describe("core", function()
 end)
 
 describe("shell profiles", function()
+  before_each(function()
+    Support.cleanup()
+    setup_test()
+  end)
   it("validates shell configuration", function()
     local notify = vim.notify
     local messages = {}
-    vim.notify = function(message) messages[#messages + 1] = message end
+    vim.notify = function(message)
+      messages[#messages + 1] = message
+    end
     Terminaut.setup({ shell = {} })
     Terminaut.setup({ shell = 42 })
     Terminaut.setup({ profiles = { { name = "broken", cmd = {} } } })
@@ -221,7 +234,7 @@ describe("shell profiles", function()
 
   it("always offers available built-in quick profiles", function()
     if vim.fn.has("win32") == 1 then
-      require("mini.test").skip("requires Unix profile detection")
+      MiniTest.skip("requires Unix profile detection")
     end
     local exepath, tmux = vim.fn.exepath, vim.env.TMUX
     local ok, err = xpcall(function()
@@ -239,16 +252,20 @@ describe("shell profiles", function()
     end, debug.traceback)
     vim.fn.exepath = exepath
     vim.env.TMUX = tmux
-    if not ok then error(err) end
+    if not ok then
+      error(err)
+    end
   end)
 
   it("hides the detected tmux profile inside tmux but keeps explicit profiles", function()
     if vim.fn.has("win32") == 1 then
-      require("mini.test").skip("tmux profile detection is Unix-only")
+      MiniTest.skip("tmux profile detection is Unix-only")
     end
     local exepath, tmux = vim.fn.exepath, vim.env.TMUX
     local ok, err = xpcall(function()
-      vim.fn.exepath = function(name) return name == "tmux" and "/usr/bin/tmux" or "" end
+      vim.fn.exepath = function(name)
+        return name == "tmux" and "/usr/bin/tmux" or ""
+      end
       Terminaut.setup({})
 
       vim.env.TMUX = "/tmp/tmux-123/default,1,0"
@@ -262,12 +279,16 @@ describe("shell profiles", function()
     end, debug.traceback)
     vim.fn.exepath = exepath
     vim.env.TMUX = tmux
-    if not ok then error(err) end
+    if not ok then
+      error(err)
+    end
   end)
 
   it("combines configured profiles with detected defaults", function()
     local exepath = vim.fn.exepath
-    vim.fn.exepath = function(name) return name == "bash" and "/bin/bash" or "" end
+    vim.fn.exepath = function(name)
+      return name == "bash" and "/bin/bash" or ""
+    end
     local ok, err = xpcall(function()
       Terminaut.setup({ profiles = { { name = "Custom", cmd = { "bash", "-l" } } } })
       local profiles = Core.shell_profiles()
@@ -277,6 +298,8 @@ describe("shell profiles", function()
       assert.are.same({ "bash", "-l" }, profiles[2].cmd)
     end, debug.traceback)
     vim.fn.exepath = exepath
-    if not ok then error(err) end
+    if not ok then
+      error(err)
+    end
   end)
 end)

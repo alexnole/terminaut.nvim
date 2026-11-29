@@ -1,22 +1,26 @@
 ---@module 'luassert'
 
-local Terminaut = require("terminaut")
 local Support = require("support")
+local Terminaut = require("terminaut")
+
+local original_notify = vim.notify
 
 describe(":Terminaut", function()
-  local notify
   before_each(function()
-    notify = vim.notify
+    Support.cleanup()
+    vim.notify = original_notify
     Terminaut.setup({ shell = { "sh" }, auto_insert = false })
   end)
-  after_each(function()
-    vim.notify = notify
-    Support.cleanup()
-  end)
-
   it("completes available actions", function()
     assert.are.same({
-      "close", "hide", "move", "new", "rename", "select", "show", "toggle",
+      "close",
+      "hide",
+      "move",
+      "new",
+      "rename",
+      "select",
+      "show",
+      "toggle",
     }, vim.fn.getcompletion("Terminaut ", "cmdline"))
   end)
 
@@ -30,12 +34,13 @@ describe(":Terminaut", function()
   end)
 
   it("rejects arguments to new", function()
-    local notify, message = vim.notify
+    local saved_notify = vim.notify
+    local message
     vim.notify = function(msg)
       message = msg
     end
     vim.cmd("Terminaut new unexpected")
-    vim.notify = notify
+    vim.notify = saved_notify
     assert.is_truthy(message:match("usage: Terminaut new"))
     assert.are.equal(0, #Terminaut.list())
   end)
