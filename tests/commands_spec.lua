@@ -1,17 +1,17 @@
----@module "luassert"
+---@module 'luassert'
 
-local term = require("terminaut")
-local helpers = require("helpers")
+local Terminaut = require("terminaut")
+local Support = require("support")
 
 describe(":Terminaut", function()
   local notify
   before_each(function()
     notify = vim.notify
-    assert(term.setup({ shell = { default = { "sh" } }, auto_insert = false }))
+    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_insert = false }))
   end)
   after_each(function()
     vim.notify = notify
-    helpers.cleanup()
+    Support.cleanup()
   end)
 
   it("completes available actions", function()
@@ -22,11 +22,11 @@ describe(":Terminaut", function()
 
   it("creates and renames a terminal", function()
     vim.cmd("Terminaut new")
-    assert.are.equal("sh", term.list()[1].name)
+    assert.are.equal("sh", Terminaut.list()[1].name)
     vim.cmd("Terminaut rename server")
-    assert.are.equal("server", term.list()[1].name)
+    assert.are.equal("server", Terminaut.list()[1].name)
     vim.cmd("Terminaut close")
-    assert.are.equal(0, #term.list())
+    assert.are.equal(0, #Terminaut.list())
   end)
 
   it("rejects arguments to new", function()
@@ -37,7 +37,7 @@ describe(":Terminaut", function()
     vim.cmd("Terminaut new unexpected")
     vim.notify = notify
     assert.is_truthy(message:match("usage: Terminaut new"))
-    assert.are.equal(0, #term.list())
+    assert.are.equal(0, #Terminaut.list())
   end)
 
   it("reports invalid interactive arguments", function()
@@ -53,7 +53,7 @@ describe(":Terminaut", function()
 
   it("shows, hides, and toggles the panel", function()
     vim.cmd("Terminaut new")
-    local buf = term.list()[1].buf
+    local buf = Terminaut.list()[1].buf
     vim.cmd("Terminaut hide")
     assert.are.equal(-1, vim.fn.bufwinid(buf))
     vim.cmd("Terminaut show")
