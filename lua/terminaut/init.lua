@@ -14,15 +14,25 @@ end)
 
 ---@class terminaut.Config
 ---@field height? integer Panel height (default: 15)
+---@field start_insert? boolean Enter terminal mode when creating a terminal (default: true)
 ---@field auto_insert? boolean Enter terminal mode when focusing a running terminal (default: true)
----@field auto_close? boolean Remove terminals when their process exits (default: false)
+---@field auto_close? boolean Remove terminals when their process exits (default: true)
 ---@field sidebar? { position?: "left"|"right", width?: integer } Sidebar position and width
----@field shell? { default?: string|string[], detect?: boolean, profiles?: { name: string, cmd?: string|string[], path?: string|string[], args?: string|string[], env?: table<string,string>, unsafe?: boolean }[] } Shell configuration
----@field keys? table<string, terminaut.Key|string|fun(ctx:terminaut.KeyContext)|false>
+---@field shell? string|string[] Command used for new terminals (default: vim.o.shell)
+---@field profiles? terminaut.ShellProfile[] Additional shell profiles
+---@field keys? table<string, terminaut.Key|false>
+
+---@class terminaut.ShellProfile
+---@field name string Display name
+---@field cmd? string|string[] Command to run
+---@field path? string|string[] Executable path
+---@field args? string[] Additional arguments
+---@field env? table<string,string> Environment variables
+---@field unsafe? boolean
 
 ---@class terminaut.Key
 ---@field [1] string Key sequence
----@field [2]? string|fun(ctx:terminaut.KeyContext) Action or mapping string
+---@field [2] "term_normal"|"hide"|"open_file"|fun(ctx:terminaut.KeyContext) Action
 ---@field mode? "n"|"t"|("n"|"t")[]
 ---@field expr? boolean
 ---@field desc? string
@@ -40,19 +50,13 @@ end)
 ---@field cwd? string Working directory
 ---@field env? table<string, string> Environment overrides
 ---@field count? integer Distinguishes terminals with the same command and options
+---@field start_insert? boolean Overrides the global start_insert option
 ---@field auto_insert? boolean Overrides the global auto_insert option
 ---@field auto_close? boolean Overrides the global auto_close option
 
 ---@param opts? terminaut.Config
----@return boolean? ok
----@return string? err
 function M.setup(opts)
-  local ok, err = Config.setup(opts)
-  if not ok then
-    vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
-    return nil, err
-  end
-  return true
+  Config.setup(opts)
 end
 
 ---@param cmd? string|string[]
