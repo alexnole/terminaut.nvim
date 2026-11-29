@@ -16,7 +16,8 @@ local identities = {}
 local start_insert_overrides = {}
 local auto_insert_overrides = {}
 local next_id = 0
-local on_change = function() end
+---@type fun(event: "changed"|"selected")
+local on_change = function(_) end
 local remove
 M.current = nil
 

@@ -391,8 +391,8 @@ end
 
 ---@param buf integer
 ---@param win integer
----@param select_line fun(mouse?: boolean)
-function M.setup_sidebar_keys(buf, win, select_line)
+---@param select_sidebar_line fun(mouse?: boolean)
+function M.setup_sidebar_keys(buf, win, select_sidebar_line)
   local function current_terminal()
     return Terminal.list()[vim.api.nvim_win_get_cursor(win)[1]]
   end
@@ -415,8 +415,10 @@ function M.setup_sidebar_keys(buf, win, select_line)
   end, { buffer = buf, silent = true, desc = "Rename terminal" })
   vim.keymap.set("n", "d", function()
     local terminal = current_terminal()
-    if not terminal then return end
-    local function close()
+    if not terminal then
+      return
+    end
+    local function close_terminal()
       if Terminal.get(terminal.id) then
         Terminal.close(terminal.id)
       end
@@ -425,13 +427,15 @@ function M.setup_sidebar_keys(buf, win, select_line)
       vim.ui.select({ "Yes", "No" }, {
         prompt = ("Close %s? A process is still running"):format(terminal.name),
       }, function(choice)
-        if choice == "Yes" then close() end
+        if choice == "Yes" then
+          close_terminal()
+        end
       end)
     else
-      close()
+      close_terminal()
     end
   end, { buffer = buf, silent = true, desc = "Delete terminal" })
-  vim.keymap.set("n", "<CR>", select_line, { buffer = buf, silent = true, desc = "Select terminal" })
+  vim.keymap.set("n", "<CR>", select_sidebar_line, { buffer = buf, silent = true, desc = "Select terminal" })
   vim.keymap.set("n", "<LeftMouse>", function()
     local mouse = vim.fn.getmousepos()
     if mouse.winid ~= win or mouse.line < 1 then
