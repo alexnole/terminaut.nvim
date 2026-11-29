@@ -1,0 +1,279 @@
+---@module 'luassert'
+
+local Terminaut = require("terminaut")
+local Core = require("terminaut.core")
+local Support = require("support")
+
+describe("core", function()
+  before_each(function()
+    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_insert = false }))
+  end)
+  after_each(Support.cleanup)
+
+  it("creates distinct terminals and preserves jobs while hidden", function()
+    local first = assert(Terminaut.create(nil, { name = "shell" }))
+    local second = assert(Terminaut.create(nil, { name = "shell" }))
+    assert.are_not.equal(first, second)
+    local terminals = Terminaut.list()
+    assert.are.equal(2, #terminals)
+    Terminaut.hide()
+    assert.are.equal(-1, vim.fn.jobwait({ terminals[1].job }, 0)[1])
+    assert.is_true(vim.api.nvim_buf_is_valid(terminals[1].buf))
+  end)
+
+  it("runs commands with the requested directory and environment", function()
+    local result = vim.fn.tempname()
+    local id = assert(Terminaut.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, {
+      cwd = "/",
+      env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
+    }))
+    assert.is_true(vim.wait(3000, function()
+      return Terminaut.list()[1].exited
+    end))
+    local terminal = Terminaut.list()[1]
+    assert.are.equal(id, terminal.id)
+    local output = vim.fn.readfile(result)
+    vim.uv.fs_unlink(result)
+    assert.are.same({ "/|works" }, output)
+  end)
+
+  it("reuses focus identities and distinguishes counts", function()
+    assert(Terminaut.focus(nil, { cwd = "/", count = 3 }))
+    local id = Terminaut.current()
+    local buf = Terminaut.list()[1].buf
+    assert(Terminaut.focus(nil, { cwd = "/", count = 3 }))
+    assert.are.equal(-1, vim.fn.bufwinid(buf))
+    assert(Terminaut.focus(nil, { cwd = "/", count = 3 }))
+    assert.are.equal(id, Terminaut.current())
+    assert(Terminaut.focus(nil, { cwd = "/", count = 4 }))
+    assert.are.equal(2, #Terminaut.list())
+  end)
+
+  it("removes exited processes when auto_close is enabled", function()
+    assert(Terminaut.create({ "sh", "-c", "exit 0" }, { auto_close = true }))
+    assert.is_true(vim.wait(3000, function()
+      return #Terminaut.list() == 0
+    end))
+  end)
+
+  it("selects the remaining terminal when another auto-closes", function()
+    local remaining = assert(Terminaut.create())
+    assert(Terminaut.create({ "sh", "-c", "exit 0" }, { auto_close = true }))
+    assert.is_true(vim.wait(3000, function()
+      return #Terminaut.list() == 1
+    end))
+    assert.are.equal(remaining, Terminaut.current())
+    assert.is_nil(Support.sidebar())
+    assert.are.equal(Terminaut.list()[1].buf, vim.api.nvim_get_current_buf())
+  end)
+
+  it("renames, reorders, selects, and closes terminals", function()
+    local first = assert(Terminaut.create(nil, { name = "first" }))
+    local first_buf = Terminaut.list()[1].buf
+    local second = assert(Terminaut.create(nil, { name = "second" }))
+    assert(Terminaut.rename(first, "server"))
+    assert(Terminaut.move(first, 2))
+    assert.are.equal(first, Terminaut.list()[2].id)
+    assert(Terminaut.select(first))
+    assert.are.equal(first, Terminaut.current())
+    assert(Terminaut.close(first))
+    assert.are.equal(second, Terminaut.current())
+    assert.is_false(vim.api.nvim_buf_is_valid(first_buf))
+  end)
+
+  it("reports invalid names, positions, and ids without changing state", function()
+    local id = assert(Terminaut.create())
+    for _, name in ipairs({ "", "\n" }) do
+      local ok, err = Terminaut.rename(id, name)
+      assert.is_nil(ok)
+      assert.is_truthy(err:match("name"))
+    end
+    local ok, err = Terminaut.create(nil, { name = "\n" })
+    assert.is_nil(ok)
+    assert.is_truthy(err:match("name"))
+    ok, err = Terminaut.move(id, 0)
+    assert.is_nil(ok)
+    assert.is_truthy(err:match("position"))
+    ok, err = Terminaut.close(9999)
+    assert.is_nil(ok)
+    assert.is_truthy(err:match("unknown terminal"))
+    assert.are.equal(id, Terminaut.current())
+    assert.are.equal(1, #Terminaut.list())
+  end)
+
+  it("retains an exited terminal and its status by default", function()
+    local id = assert(Terminaut.create({ "sh", "-c", "exit 7" }))
+    assert.is_true(vim.wait(3000, function()
+      return Terminaut.list()[1].exited
+    end))
+    assert.are.equal(7, Terminaut.list()[1].status)
+    assert.are.equal(id, Terminaut.current())
+  end)
+
+  it("honors global auto_close and per-terminal overrides", function()
+    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_close = true }))
+    assert(Terminaut.create({ "sh", "-c", "exit 0" }))
+    assert.is_true(vim.wait(3000, function()
+      return #Terminaut.list() == 0
+    end))
+    assert(Terminaut.create({ "sh", "-c", "exit 0" }, { auto_close = false }))
+    assert.is_true(vim.wait(3000, function()
+      return #Terminaut.list() == 1 and Terminaut.list()[1].exited
+    end))
+  end)
+
+  it("removes externally wiped buffers", function()
+    local id = assert(Terminaut.create())
+    vim.api.nvim_buf_delete(Terminaut.list()[1].buf, { force = true })
+    assert.is_true(vim.wait(1000, function()
+      return #Terminaut.list() == 0
+    end))
+    local ok, err = Terminaut.select(id)
+    assert.is_nil(ok)
+    assert.is_truthy(err:match("unknown terminal"))
+  end)
+
+  it("restores state after shell or key setup failures", function()
+    local original = assert(Terminaut.create())
+    assert(Terminaut.setup({ shell = { default = { "/nonexistent/terminaut-shell" } } }))
+    local id, err = Terminaut.create()
+    assert.is_nil(id)
+    assert.is_truthy(err:match("failed to start"))
+    assert.are.equal(original, Terminaut.current())
+    assert(Terminaut.setup({ shell = { default = { "sh" } } }))
+    local keys = require("terminaut.panel")
+    local setup = keys.setup_terminal_keys
+    keys.setup_terminal_keys = function() error("simulated mapping failure") end
+    id, err = Terminaut.create()
+    keys.setup_terminal_keys = setup
+    assert.is_nil(id)
+    assert.is_truthy(err:match("failed to configure terminal keys"))
+    assert.are.equal(original, Terminaut.current())
+    assert.are.equal(1, #Terminaut.list())
+  end)
+
+  it("names unnamed terminals after the configured shell", function()
+    for _, shell in ipairs({ { "/bin/sh", "-i" }, "/bin/sh -i" }) do
+      assert(Terminaut.setup({ shell = { default = shell } }))
+      local id = assert(Terminaut.create())
+      assert.are.equal("sh", Terminaut.list()[1].name)
+      Terminaut.close(id)
+    end
+  end)
+
+  it("distinguishes command, environment and focus from toggle", function()
+    local opts = { cwd = "/", env = { TERMINAUT_ID = "one" }, count = 3 }
+    assert(Terminaut.focus(nil, opts))
+    local first = Terminaut.current()
+    local editor = vim.fn.win_getid(vim.fn.winnr("k"))
+    vim.api.nvim_set_current_win(editor)
+    assert(Terminaut.focus(nil, opts))
+    assert.are.equal(first, Terminaut.current())
+    vim.api.nvim_set_current_win(editor)
+    assert(Terminaut.toggle(nil, opts))
+    assert.are.equal(-1, vim.fn.bufwinid(Terminaut.list()[1].buf))
+    assert(Terminaut.toggle(nil, { cwd = "/", env = { TERMINAUT_ID = "two" }, count = 3 }))
+    assert(Terminaut.focus({ "sh", "-c", "exit 0" }, { cwd = "/", count = 6 }))
+    assert.are.equal(3, #Terminaut.list())
+  end)
+
+  it("reuses an exited command with the same identity", function()
+    local cmd = { "sh", "-c", "exit 7" }
+    assert(Terminaut.focus(cmd, { count = 6 }))
+    local id = Terminaut.current()
+    assert.is_true(vim.wait(3000, function()
+      return Terminaut.list()[1].exited
+    end))
+    assert(Terminaut.focus(cmd, { count = 6 }))
+    assert(Terminaut.focus(cmd, { count = 6 }))
+    assert.are.equal(id, Terminaut.current())
+    assert.are.equal(1, #Terminaut.list())
+  end)
+
+  it("loads terminal state without loading the UI", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start()
+    local ok, err = pcall(function()
+      child.lua("vim.opt.rtp:prepend(...)", { vim.fn.getcwd() })
+      child.lua([[require("terminaut.core")]])
+      assert.is_true(child.lua_get('package.loaded["terminaut.panel"] == nil'))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+end)
+
+describe("shell profiles", function()
+  it("validates shell configuration", function()
+    assert.is_nil(Terminaut.setup({ shell = { detect = "yes" } }))
+    assert.is_nil(Terminaut.setup({ shell = { profiles = { { name = "broken", cmd = {} } } } }))
+    assert.is_nil(Terminaut.setup({ shell = { "sh" } }))
+  end)
+
+  it("offers only the platform's available built-in quick profiles", function()
+    if vim.fn.has("win32") == 1 then
+      require("mini.test").skip("requires Unix profile detection")
+    end
+    local exepath, tmux = vim.fn.exepath, vim.env.TMUX
+    local ok, err = xpcall(function()
+      assert(Terminaut.setup({ shell = { detect = true } }))
+      vim.env.TMUX = nil
+      vim.fn.exepath = function(name)
+        local available = { bash = "/bin/bash", fish = "/usr/bin/fish", tmux = "/usr/bin/tmux" }
+        return available[name] or ""
+      end
+      local profiles = Core.shell_profiles()
+      assert.are.equal(3, #profiles)
+      assert.are.same({ "bash", "fish", "tmux" }, { profiles[1].name, profiles[2].name, profiles[3].name })
+      assert.are.same({ "/bin/bash" }, profiles[1].cmd)
+      assert.is_nil(profiles[4])
+    end, debug.traceback)
+    vim.fn.exepath = exepath
+    vim.env.TMUX = tmux
+    if not ok then error(err) end
+  end)
+
+  it("hides the detected tmux profile inside tmux but keeps explicit profiles", function()
+    if vim.fn.has("win32") == 1 then
+      require("mini.test").skip("tmux profile detection is Unix-only")
+    end
+    local exepath, tmux = vim.fn.exepath, vim.env.TMUX
+    local ok, err = xpcall(function()
+      vim.fn.exepath = function(name) return name == "tmux" and "/usr/bin/tmux" or "" end
+      assert(Terminaut.setup({ shell = { detect = true } }))
+
+      vim.env.TMUX = "/tmp/tmux-123/default,1,0"
+      local profiles = Core.shell_profiles()
+      assert.are.equal(0, #profiles)
+
+      assert(Terminaut.setup({ shell = {
+        detect = true,
+        profiles = { { name = "tmux", cmd = { "tmux" } } },
+      } }))
+      profiles = Core.shell_profiles()
+      assert.are.equal(1, #profiles)
+      assert.are.equal("tmux", profiles[1].name)
+    end, debug.traceback)
+    vim.fn.exepath = exepath
+    vim.env.TMUX = tmux
+    if not ok then error(err) end
+  end)
+
+  it("keeps configured profiles alongside detected defaults", function()
+    local exepath = vim.fn.exepath
+    vim.fn.exepath = function() return "" end
+    local ok, err = xpcall(function()
+      assert(Terminaut.setup({ shell = {
+        profiles = { { name = "Custom", cmd = { "bash", "-l" } } },
+      } }))
+      local profiles = Core.shell_profiles()
+      assert.are.equal(1, #profiles)
+      assert.are.equal("Custom", profiles[1].name)
+      assert.are.same({ "bash", "-l" }, profiles[1].cmd)
+    end, debug.traceback)
+    vim.fn.exepath = exepath
+    if not ok then error(err) end
+  end)
+end)

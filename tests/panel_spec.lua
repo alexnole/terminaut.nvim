@@ -1,0 +1,796 @@
+---@module 'luassert'
+
+local Terminaut = require("terminaut")
+local Core = require("terminaut.core")
+local Panel = require("terminaut.panel")
+local Support = require("support")
+
+local function with_terminal(auto_insert, test, first_override)
+  if vim.fn.has("win32") == 1 then
+    require("mini.test").skip("requires a Unix PTY")
+  end
+  local socket = vim.fn.tempname()
+  local root = vim.fn.getcwd()
+  local command = ('vim.o.mouse = "a"; vim.opt.rtp:prepend(%q); ' ..
+    '_G.test_editor = vim.api.nvim_get_current_win(); ' ..
+    'assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = %s })); ' ..
+    'assert(require("terminaut").create(nil, { auto_insert = %s }))')
+    :format(root, tostring(auto_insert), tostring(first_override))
+  local job = vim.fn.jobstart({
+    vim.v.progpath, "--listen", socket, "-u", "NONE", "-c", "lua " .. command,
+  }, { pty = true, width = 80, height = 24, env = { TERM = "xterm-256color" } })
+  assert.is_true(job > 0)
+  local channel
+  local ok, err = xpcall(function()
+    assert.is_true(vim.wait(5000, function()
+      local connected, result = pcall(vim.fn.sockconnect, "pipe", socket, { rpc = true })
+      if connected and result > 0 then
+        channel = result
+      end
+      return channel ~= nil
+    end, 20))
+    local function eval(code)
+      return vim.rpcrequest(channel, "nvim_exec_lua", "return " .. code, {})
+    end
+    local initial_auto = first_override
+    if initial_auto == nil then
+      initial_auto = auto_insert
+    end
+    assert.is_true(vim.wait(3000, function()
+      local ready, result = pcall(eval, '#require("terminaut").list() == 1 and ' ..
+        (initial_auto and 'vim.api.nvim_get_mode().mode == "t"' or 'vim.api.nvim_get_mode().mode ~= "t"'))
+      return ready and result
+    end, 20))
+    test(job, channel, eval)
+  end, debug.traceback)
+  if channel then
+    pcall(vim.fn.chanclose, channel)
+  end
+  pcall(vim.fn.jobstop, job)
+  vim.fn.jobwait({ job }, 1000)
+  pcall(vim.fn.delete, socket)
+  if not ok then
+    error(err)
+  end
+end
+
+local function mouse(job, x, y, release)
+  local suffix = release and "m" or "M"
+  vim.fn.chansend(job, ("\27[<0;%d;%d%s"):format(x, y, suffix))
+end
+
+describe("terminal panel", function()
+  local editor, original_opts, getmousepos
+  before_each(function()
+    editor = vim.api.nvim_get_current_win()
+    original_opts = {
+      number = vim.wo.number,
+      relativenumber = vim.wo.relativenumber,
+      list = vim.wo.list,
+    }
+    getmousepos = vim.fn.getmousepos
+    assert(Terminaut.setup({ shell = { default = { "sh" } }, auto_insert = false }))
+  end)
+  after_each(function()
+    vim.fn.getmousepos = getmousepos
+    Support.cleanup()
+    if vim.api.nvim_win_is_valid(editor) then
+      vim.wo[editor].number = original_opts.number
+      vim.wo[editor].relativenumber = original_opts.relativenumber
+      vim.wo[editor].list = original_opts.list
+    end
+  end)
+
+  it("shows a themed winbar only for a single terminal", function()
+    local id = assert(Terminaut.create(nil, { name = "shell" }))
+    local panel = vim.api.nvim_get_current_win()
+    local winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, {
+      winid = panel,
+      use_winbar = true,
+      highlights = true,
+    })
+    assert.is_truthy(winbar.str:find(" shell  ", 1, true))
+    local title = false
+    for _, highlight in ipairs(winbar.highlights) do
+      title = title or highlight.group == "Title"
+    end
+    assert.is_true(title)
+    assert.is_nil(Support.sidebar())
+    assert(Terminaut.rename(id, "100% shell"))
+    winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, { winid = panel, use_winbar = true })
+    assert.is_truthy(winbar.str:find("100% shell", 1, true))
+    assert(Terminaut.create())
+    local sidebar = assert(Support.sidebar())
+    local sidebar_title = vim.api.nvim_eval_statusline(vim.wo[sidebar].winbar, {
+      winid = sidebar,
+      use_winbar = true,
+      highlights = true,
+    })
+    assert.is_truthy(sidebar_title.str:find("Terminals", 1, true))
+    assert.are.equal("Title", sidebar_title.highlights[1].group)
+    assert.are.equal(2, vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(sidebar)))
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(sidebar), 0, -1, false)) do
+      assert.is_nil(line:find("▸", 1, true))
+      assert.is_truthy(line:find("  ", 1, true))
+    end
+    assert.are.equal("", vim.wo[panel].winbar)
+    assert(Terminaut.close(Terminaut.current()))
+    assert.is_nil(Support.sidebar())
+    assert.is_truthy(vim.wo[panel].winbar:find("", 1, true))
+  end)
+
+  it("creates a terminal from the winbar callback", function()
+    assert(Terminaut.create())
+    Panel.new_terminal(0, 1, "l")
+    assert.is_true(vim.wait(1000, function()
+      return #Terminaut.list() == 2
+    end))
+    assert.is_truthy(Support.sidebar())
+  end)
+
+  it("creates a default terminal with a from the sidebar", function()
+    assert(Terminaut.create())
+    assert(Terminaut.create())
+    local sidebar = assert(Support.sidebar())
+    assert(Support.mapping(vim.api.nvim_win_get_buf(sidebar), "n", "a"))()
+    assert.is_true(vim.wait(1000, function()
+      return #Terminaut.list() == 3
+    end))
+    assert.are.equal("sh", Terminaut.list()[3].name)
+  end)
+
+  it("opens the shell picker with A from the sidebar", function()
+    assert(Terminaut.setup({
+      shell = { default = { "sh" }, detect = false, profiles = {
+        { name = "Picked shell", cmd = { "sh" } },
+      } },
+    }))
+    assert(Terminaut.create())
+    assert(Terminaut.create())
+    local selected
+    local select = vim.ui.select
+    vim.ui.select = function(items, opts, callback)
+      selected = { items = items, prompt = opts.prompt }
+      callback(items[1])
+    end
+    local sidebar = assert(Support.sidebar())
+    assert(Support.mapping(vim.api.nvim_win_get_buf(sidebar), "n", "A"))()
+    assert.is_true(vim.wait(1000, function()
+      return #Terminaut.list() == 3
+    end))
+    vim.ui.select = select
+    assert.are.equal("Select shell", selected.prompt)
+    assert.are.equal("Picked shell", Terminaut.list()[3].name)
+  end)
+
+  it("renames and deletes the terminal under the sidebar cursor", function()
+    local first = assert(Terminaut.create())
+    local second = assert(Terminaut.create())
+    local sidebar = assert(Support.sidebar())
+    local buf = vim.api.nvim_win_get_buf(sidebar)
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+
+    local input = vim.ui.input
+    vim.ui.input = function(opts, callback)
+      assert.are.equal("sh", opts.default)
+      callback("renamed")
+    end
+    assert(Support.mapping(buf, "n", "r"))()
+    vim.ui.input = input
+    assert.are.equal("renamed", Terminaut.list()[1].name)
+
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+    assert(Support.mapping(buf, "n", "d"))()
+    assert.are.equal(1, #Terminaut.list())
+    assert.are.equal(second, Terminaut.list()[1].id)
+    assert.is_nil(Core.get(first))
+  end)
+
+  it("asks before deleting a terminal with a running child process", function()
+    local first = assert(Terminaut.create())
+    assert(Terminaut.create())
+    local Terminal = require("terminaut.core")
+    local has_child_process = Terminal.has_child_process
+    local select = vim.ui.select
+    Terminal.has_child_process = function(id) return id == first end
+    local choice
+    vim.ui.select = function(items, opts, callback)
+      choice = { items = items, prompt = opts.prompt }
+      callback("No")
+    end
+    local sidebar = assert(Support.sidebar())
+    local buf = vim.api.nvim_win_get_buf(sidebar)
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+    assert(Support.mapping(buf, "n", "d"))()
+    assert.are.equal(first, Terminaut.list()[1].id)
+    assert.are.equal("Yes", choice.items[1])
+    assert.are.equal("No", choice.items[2])
+    assert.is_truthy(choice.prompt:find("process is still running", 1, true))
+
+    vim.ui.select = function(_, _, callback) callback("Yes") end
+    assert(Support.mapping(buf, "n", "d"))()
+    Terminal.has_child_process = has_child_process
+    vim.ui.select = select
+    assert.are.equal(1, #Terminaut.list())
+    assert.are_not.equal(first, Terminaut.list()[1].id)
+  end)
+
+  it("preserves editor options while removing terminal gutters", function()
+    vim.wo.number, vim.wo.relativenumber, vim.wo.list = true, true, true
+    assert(Terminaut.create())
+    assert.is_false(vim.wo.number)
+    assert.is_false(vim.wo.relativenumber)
+    assert.is_false(vim.wo.list)
+    assert.are.equal("no", vim.wo.signcolumn)
+    assert.are.equal("0", vim.wo.foldcolumn)
+    assert.are.equal("", vim.wo.statuscolumn)
+    assert.is_true(vim.wo[editor].number)
+    assert.is_true(vim.wo[editor].relativenumber)
+    assert.is_true(vim.wo[editor].list)
+  end)
+
+  it("uses a full-width themed sidebar cursor line when CursorLine is transparent", function()
+    local names = { "CursorLine", "PmenuSel", "TerminautCursorLine" }
+    local saved = {}
+    for _, name in ipairs(names) do
+      saved[name] = vim.api.nvim_get_hl(0, { name = name, link = true })
+    end
+    local ok, err = xpcall(function()
+      vim.api.nvim_set_hl(0, "CursorLine", {})
+      vim.api.nvim_set_hl(0, "PmenuSel", { bg = 0x334455 })
+      vim.api.nvim_set_hl(0, "TerminautCursorLine", {})
+      assert(Terminaut.create())
+      assert(Terminaut.create())
+      local sidebar = assert(Support.sidebar())
+      assert.is_true(vim.wo[sidebar].cursorline)
+      assert.are.equal("line", vim.wo[sidebar].cursorlineopt)
+      assert.are.equal("CursorLine:TerminautCursorLine", vim.wo[sidebar].winhighlight)
+      assert.are.equal(0x334455, vim.api.nvim_get_hl(0, { name = "TerminautCursorLine", link = false }).bg)
+      vim.api.nvim_set_hl(0, "CursorLine", { bg = 0x556677 })
+      vim.api.nvim_exec_autocmds("ColorScheme", {})
+      assert.are.equal(0x556677, vim.api.nvim_get_hl(0, { name = "TerminautCursorLine", link = false }).bg)
+    end, debug.traceback)
+    for _, name in ipairs(names) do
+      vim.api.nvim_set_hl(0, name, saved[name])
+    end
+    if not ok then error(err) end
+  end)
+
+  it("selects terminals with sidebar keyboard and mouse callbacks", function()
+    local first = assert(Terminaut.create())
+    local second = assert(Terminaut.create())
+    local sidebar = assert(Support.sidebar())
+    local buf = vim.api.nvim_win_get_buf(sidebar)
+    vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
+    assert(Support.mapping(buf, "n", "<CR>"))()
+    assert.are.equal(first, Terminaut.current())
+    vim.fn.getmousepos = function() return { winid = sidebar, line = 2 } end
+    assert(Support.mapping(buf, "n", "<LeftMouse>"))()
+    assert.are.equal(first, Terminaut.current())
+    assert.are.equal(2, vim.api.nvim_win_get_cursor(sidebar)[1])
+    assert(Support.mapping(buf, "n", "<2-LeftMouse>"))()
+    vim.fn.getmousepos = getmousepos
+    assert.are.equal(second, Terminaut.current())
+  end)
+
+  it("hides the panel when the sidebar is closed externally", function()
+    assert(Terminaut.create())
+    assert(Terminaut.create())
+    local panel = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_close(assert(Support.sidebar()), true)
+    assert.is_true(vim.wait(1000, function()
+      return not vim.api.nvim_win_is_valid(panel)
+    end))
+    assert(Terminaut.show())
+    assert.is_truthy(Support.sidebar())
+  end)
+
+  it("redirects files opened in the terminal panel to the editor", function()
+    local editor_buf = vim.api.nvim_win_get_buf(editor)
+    assert(Terminaut.create())
+    local terminal = Terminaut.list()[1]
+    local panel = vim.api.nvim_get_current_win()
+    local file = vim.fn.bufadd(vim.fn.fnamemodify("lua/terminaut/Config.lua", ":p"))
+    vim.fn.bufload(file)
+    vim.api.nvim_win_set_buf(panel, file)
+    assert.are.equal(terminal.buf, vim.api.nvim_win_get_buf(panel))
+    assert.are.equal(file, vim.api.nvim_win_get_buf(editor))
+    assert.is_true(vim.wait(1000, function()
+      return vim.api.nvim_get_current_win() == editor
+    end))
+    assert.are.equal(-1, vim.fn.jobwait({ terminal.job }, 0)[1])
+    vim.api.nvim_win_set_buf(editor, editor_buf)
+  end)
+
+  it("keeps the sidebar and selected terminal when switching buffers", function()
+    local editor_buf = vim.api.nvim_win_get_buf(editor)
+    local first = assert(Terminaut.create())
+    local second = assert(Terminaut.create())
+    local terminal = Terminaut.list()[2]
+    local panel = vim.api.nvim_get_current_win()
+    local sidebar = assert(Support.sidebar())
+    local file = vim.fn.bufadd(vim.fn.fnamemodify("lua/terminaut/keys.lua", ":p"))
+    vim.fn.bufload(file)
+    vim.cmd("buffer " .. file)
+    assert.are.equal(terminal.buf, vim.api.nvim_win_get_buf(panel))
+    assert.are.equal(file, vim.api.nvim_win_get_buf(editor))
+    assert.are.equal(second, Terminaut.current())
+    assert.is_true(vim.api.nvim_win_is_valid(sidebar))
+    assert(Terminaut.select(first))
+    vim.wait(30)
+    assert.are.equal(first, Terminaut.current())
+    assert.are.equal(panel, vim.api.nvim_get_current_win())
+    vim.api.nvim_win_set_buf(editor, editor_buf)
+  end)
+end)
+
+describe("panel keymaps", function()
+  after_each(Support.cleanup)
+
+  it("installs custom buffer-local mappings", function()
+    local context
+    assert(Terminaut.setup({
+      shell = { default = { "sh" } },
+      keys = {
+        q = false,
+        custom = { "<F7>", function(ctx) context = ctx end, mode = "n" },
+      },
+    }))
+    local id = assert(Terminaut.create())
+    local buf = Terminaut.list()[1].buf
+    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+      if mapping.lhs == "<F7>" then
+        mapping.callback()
+      end
+      assert.are_not.equal("q", mapping.lhs)
+    end
+    assert.are.equal(id, context.id)
+    assert.are.equal(buf, context.buf)
+  end)
+
+  it("handles real terminal input and navigation", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = pcall(function()
+      child.lua([[
+        local Terminaut = require("terminaut")
+        assert(Terminaut.setup({
+          shell = { default = { "sh" } },
+          keys = {
+            navigation = { "<C-l>", function()
+              vim.schedule(function() vim.cmd.wincmd("l") end)
+            end, mode = "t" },
+          },
+        }))
+        assert(Terminaut.create())
+        assert(Terminaut.create())
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.type_keys("<Esc>")
+      assert.are.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+      child.type_keys("<Esc>")
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+      child.lua([[assert(require("terminaut").hide()); assert(require("terminaut").show())]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.type_keys("<Esc>", "<Esc>")
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+      local panel = child.api.nvim_get_current_win()
+      child.type_keys("i")
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.type_keys("<C-l>")
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.bo.filetype == "terminaut" end)]]))
+      assert.are_not.equal(panel, child.api.nvim_get_current_win())
+      child.api.nvim_set_current_win(panel)
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.type_keys("<Esc>", "<Esc>")
+      child.lua([[assert(require("terminaut").setup({ auto_insert = false, shell = { default = { "sh" } } }))]])
+      child.cmd("wincmd k")
+      child.api.nvim_set_current_win(panel)
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("enters terminal mode after the winbar creates a terminal", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = xpcall(function()
+      child.lua([[
+        vim.o.mouse = "a"
+        assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = true }))
+        assert(require("terminaut").create())
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.lua([[vim.cmd.stopinsert(); require("terminaut.panel").new_terminal(0, 1, "l")]])
+      local entered = vim.wait(1000, function()
+        return child.lua_get([[#require("terminaut").list() == 2 and vim.api.nvim_get_mode().mode == "t"]])
+      end, 10)
+      if not entered then
+        error(vim.inspect(child.lua_get([[{ count = #require("terminaut").list(), mode = vim.api.nvim_get_mode().mode }]])))
+      end
+    end, debug.traceback)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("respects disabled auto-insert when creating from the winbar", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = pcall(function()
+      child.lua([[
+        assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = false }))
+        assert(require("terminaut").create())
+        require("terminaut.panel").new_terminal(0, 1, "l")
+      ]])
+      assert.is_true(vim.wait(1000, function()
+        return child.lua_get([[#require("terminaut").list() == 2]])
+      end, 10))
+      vim.wait(40)
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("does not steal focus after creating from the winbar", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = pcall(function()
+      child.lua([[
+        assert(require("terminaut").setup({ shell = { default = { "sh" } }, auto_insert = true }))
+        _G.editor = vim.api.nvim_get_current_win()
+        assert(require("terminaut").create())
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.api.nvim_get_mode().mode == "t" end)]]))
+      child.lua([[
+        vim.cmd.stopinsert()
+        require("terminaut.panel").new_terminal(0, 1, "l")
+        vim.schedule(function() vim.api.nvim_set_current_win(_G.editor) end)
+      ]])
+      assert.is_true(vim.wait(1000, function()
+        return child.lua_get([[#require("terminaut").list() == 2]])
+      end, 10))
+      vim.wait(40)
+      assert.is_true(child.lua_get([[vim.api.nvim_get_current_win() == _G.editor]]))
+      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+
+  it("supports default and legacy mappings", function()
+    assert(Terminaut.setup({ shell = { default = { "sh" } }, keys = { hide = { "x" }, custom = { "z", function() end, mode = "n" } } }))
+    assert(Terminaut.create())
+    local buf = Terminaut.list()[1].buf
+    assert.is_truthy(Support.mapping(buf, "n", "x"))
+    assert.is_truthy(Support.mapping(buf, "n", "z"))
+    assert.is_nil(Support.mapping(buf, "n", "q"))
+    assert.is_nil(Support.mapping(buf, "t", "<C-h>"))
+    assert.is_nil(Support.mapping(buf, "t", "<C-j>"))
+    local escape = assert(Support.mapping(buf, "t", "<Esc>"))
+    assert.are.equal("<Esc>", escape())
+    assert.are.equal("<C-\\><C-n>", escape())
+    vim.wait(220)
+    assert.are.equal("<Esc>", escape())
+  end)
+
+  it("hides the panel without stopping the shell", function()
+    assert(Terminaut.setup({ shell = { default = { "sh" } } }))
+    assert(Terminaut.create())
+    local terminal = Terminaut.list()[1]
+    assert(Support.mapping(terminal.buf, "n", "q"))()
+    assert.are.equal(-1, vim.fn.bufwinid(terminal.buf))
+    assert.are.equal(-1, vim.fn.jobwait({ terminal.job }, 0)[1])
+  end)
+
+  it("opens the file under the terminal cursor", function()
+    local child = require("mini.test").new_child_neovim()
+    child.start({ "--cmd", "set rtp^=" .. vim.fn.fnameescape(vim.fn.getcwd()) })
+    local ok, err = pcall(function()
+      child.lua([[
+        local Terminaut = require("terminaut")
+        assert(Terminaut.setup({ shell = { default = { "sh", "-c", "printf tests/panel_spec.lua" } }, auto_insert = false }))
+        _G.test_id = assert(Terminaut.create())
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(3000, function() return require("terminaut").list()[1].exited end)]]))
+      child.lua([[
+        local Terminaut = require("terminaut")
+        local buf = Terminaut.list()[1].buf
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+          if map.lhs == "gf" then map.callback() end
+        end
+      ]])
+      assert.is_true(child.lua_get([[vim.wait(1000, function() return vim.fn.expand("%:t") == "panel_spec.lua" end)]]))
+      assert.is_true(child.lua_get([[vim.api.nvim_buf_is_valid(require("terminaut").list()[1].buf)]]))
+    end)
+    child.stop()
+    if not ok then
+      error(err)
+    end
+  end)
+end)
+
+describe("panel winbar mouse", function()
+  it("opens the shell picker on a right click", function()
+    with_terminal(true, function(job, channel, eval)
+      vim.rpcrequest(channel, "nvim_exec_lua", [[
+        require("terminaut").setup({ shell = {
+          detect = false, profiles = { { name = "Test shell", cmd = { "sh" } } },
+        } })
+        vim.ui.select = function(items, _, callback)
+          _G.shell_choices = items
+          _G.choose_shell = callback
+        end
+      ]], {})
+      local pos = eval("vim.fn.win_screenpos(vim.fn.win_getid())")
+      local width = eval("vim.api.nvim_win_get_width(0)")
+      local x, y = pos[2] + width - 2, pos[1]
+      vim.fn.chansend(job, ("\27[<2;%d;%dM\27[<2;%d;%dm"):format(x, y, x, y))
+      assert.is_true(vim.wait(3000, function() return eval("_G.shell_choices ~= nil") end, 20))
+      assert.are.equal("Test shell", eval("_G.shell_choices[1].name"))
+      assert.are.equal(1, eval('#require("terminaut").list()'))
+      vim.rpcrequest(channel, "nvim_exec_lua", "_G.choose_shell(nil)", {})
+      assert.are.equal(1, eval('#require("terminaut").list()'))
+      vim.rpcrequest(channel, "nvim_exec_lua", "_G.choose_shell(_G.shell_choices[1])", {})
+      assert.is_true(vim.wait(3000, function() return eval('#require("terminaut").list() == 2') end, 20))
+      assert.are.equal("Test shell", eval('require("terminaut").list()[2].name'))
+    end)
+  end)
+
+  for _, auto_insert in ipairs({ true, false }) do
+    it("respects auto_insert=" .. tostring(auto_insert) .. " after mouse release", function()
+      with_terminal(auto_insert, function(job, _, eval)
+        local pos = eval("vim.fn.win_screenpos(vim.fn.win_getid())")
+        local width = eval("vim.api.nvim_win_get_width(0)")
+        local x, y = pos[2] + width - 2, pos[1]
+        mouse(job, x, y, false)
+        assert.is_true(vim.wait(3000, function()
+          return eval('#require("terminaut").list() == 2')
+        end, 20))
+        -- Let creation and deferred mode changes finish before releasing.
+        vim.wait(100)
+        mouse(job, x, y, true)
+        vim.wait(100)
+        assert.is_true(vim.wait(3000, function()
+          return eval(auto_insert and 'vim.api.nvim_get_mode().mode == "t"'
+            or 'vim.api.nvim_get_mode().mode ~= "t"')
+        end, 20))
+      end)
+    end)
+  end
+
+  it("enters terminal mode on a quick click", function()
+    with_terminal(true, function(job, _, eval)
+      local pos = eval("vim.fn.win_screenpos(vim.fn.win_getid())")
+      local width = eval("vim.api.nvim_win_get_width(0)")
+      local x, y = pos[2] + width - 2, pos[1]
+      mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      assert.is_true(vim.wait(3000, function()
+        return eval('#require("terminaut").list() == 2 and vim.api.nvim_get_mode().mode == "t"')
+      end, 20))
+    end)
+  end)
+
+  it("does not steal focus if the user leaves before release", function()
+    with_terminal(true, function(job, channel, eval)
+      local pos = eval("vim.fn.win_screenpos(vim.fn.win_getid())")
+      local width = eval("vim.api.nvim_win_get_width(0)")
+      local x, y = pos[2] + width - 2, pos[1]
+      mouse(job, x, y, false)
+      assert.is_true(vim.wait(3000, function()
+        return eval('#require("terminaut").list() == 2')
+      end, 20))
+      vim.rpcrequest(channel, "nvim_exec_lua", "vim.api.nvim_set_current_win(_G.test_editor)", {})
+      mouse(job, x, y, true)
+      vim.wait(100)
+      assert.is_true(eval("vim.api.nvim_get_current_win() == _G.test_editor"))
+      assert.are_not.equal("t", eval("vim.api.nvim_get_mode().mode"))
+    end)
+  end)
+
+end)
+
+describe("panel sidebar mouse", function()
+  it("focuses and highlights a row on the first click from the terminal", function()
+    with_terminal(true, function(job, channel, eval)
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+      local selected = eval('require("terminaut").current()')
+      local sidebar = eval([[(function()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
+        end
+      end)()]])
+      local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+      local x, y = pos[2] + 1, pos[1] + 1
+      mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      assert.is_true(vim.wait(3000, function()
+        return eval(("vim.api.nvim_get_current_win() == %d"):format(sidebar))
+      end, 20))
+      assert.are.equal(1, eval(("vim.api.nvim_win_get_cursor(%d)[1]"):format(sidebar)))
+      assert.is_true(eval(("vim.wo[%d].cursorline"):format(sidebar)))
+      assert.are.equal(selected, eval('require("terminaut").current()'))
+    end)
+  end)
+
+  local cases = {
+    { global = true, expected = true },
+    { global = false, expected = false },
+    { global = true, override = false, expected = false },
+    { global = false, override = true, expected = true },
+  }
+  for _, case in ipairs(cases) do
+    it(("respects global=%s and override=%s after selection"):format(tostring(case.global), tostring(case.override)), function()
+      with_terminal(case.global, function(job, channel, eval)
+        local first = eval('require("terminaut").current()')
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+        local sidebar = eval([[(function()
+          for _, win in ipairs(vim.api.nvim_list_wins()) do
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
+          end
+        end)()]])
+        assert.is_truthy(sidebar)
+        vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
+        local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+        local x, y = pos[2] + 1, pos[1] + 1
+        local previous = eval('require("terminaut").current()')
+        mouse(job, x, y, false)
+        mouse(job, x, y, true)
+        vim.wait(50)
+        assert.are.equal(previous, eval('require("terminaut").current()'))
+        assert.are.equal(1, eval(("vim.api.nvim_win_get_cursor(%d)[1]"):format(sidebar)))
+        assert.are.equal(sidebar, eval("vim.api.nvim_get_current_win()"))
+        mouse(job, x, y, false)
+        assert.is_true(vim.wait(3000, function()
+          return eval('require("terminaut").current()') == first
+        end, 20))
+        vim.wait(100)
+        mouse(job, x, y, true)
+        vim.wait(100)
+        assert.is_true(vim.wait(3000, function()
+          return eval(case.expected and 'vim.api.nvim_get_mode().mode == "t"'
+            or 'vim.api.nvim_get_mode().mode ~= "t"')
+        end, 20))
+        assert.is_true(eval('vim.api.nvim_get_current_buf() == require("terminaut").list()[1].buf'))
+      end, case.override)
+    end)
+  end
+
+  it("does not enter terminal mode for an exited terminal", function()
+    with_terminal(true, function(job, channel, eval)
+      local first = eval('require("terminaut").current()')
+      eval('vim.fn.jobstop(require("terminaut").list()[1].job)')
+      assert.is_true(vim.wait(3000, function()
+        return eval('require("terminaut").list()[1].exited')
+      end, 20))
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+      local sidebar = eval([[(function()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
+        end
+      end)()]])
+      vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
+      local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+      local x, y = pos[2] + 1, pos[1] + 1
+      mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      vim.wait(50)
+      mouse(job, x, y, false)
+      assert.is_true(vim.wait(3000, function()
+        return eval('require("terminaut").current()') == first
+      end, 20))
+      mouse(job, x, y, true)
+      vim.wait(100)
+      assert.are_not.equal("t", eval("vim.api.nvim_get_mode().mode"))
+    end)
+  end)
+
+  it("does not steal focus if the user leaves before release", function()
+    with_terminal(true, function(job, channel, eval)
+      vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+      local first = eval('require("terminaut").list()[1].id')
+      local sidebar = eval([[(function()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
+        end
+      end)()]])
+      vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
+      local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+      local x, y = pos[2] + 1, pos[1] + 1
+      mouse(job, x, y, false)
+      mouse(job, x, y, true)
+      vim.wait(50)
+      mouse(job, x, y, false)
+      assert.is_true(vim.wait(3000, function()
+        return eval('require("terminaut").current()') == first
+      end, 20))
+      vim.rpcrequest(channel, "nvim_exec_lua", "vim.api.nvim_set_current_win(_G.test_editor)", {})
+      mouse(job, x, y, true)
+      vim.wait(100)
+      assert.is_true(eval("vim.api.nvim_get_current_win() == _G.test_editor"))
+      assert.are_not.equal("t", eval("vim.api.nvim_get_mode().mode"))
+    end)
+  end)
+end)
+
+describe("panel sidebar winbar", function()
+  for _, offset in ipairs({ 1, 20 }) do
+    it("focuses the sidebar without changing selection at column " .. offset, function()
+      with_terminal(true, function(job, channel, eval)
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+        assert.is_true(vim.wait(3000, function()
+          return eval('vim.api.nvim_get_mode().mode == "t" and #require("terminaut").list() == 2')
+        end, 20))
+        local selected = eval('require("terminaut").current()')
+        local terminal_buf = eval("vim.api.nvim_get_current_buf()")
+        local sidebar = eval([[(function()
+          for _, win in ipairs(vim.api.nvim_list_wins()) do
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
+          end
+        end)()]])
+        local pos = eval(("vim.fn.win_screenpos(%d)"):format(sidebar))
+        local x, y = pos[2] + offset, pos[1]
+        mouse(job, x, y, false)
+        vim.wait(100)
+        mouse(job, x, y, true)
+        assert.is_true(vim.wait(3000, function()
+          return eval(("vim.api.nvim_get_current_win() == %d"):format(sidebar))
+            and eval('vim.api.nvim_get_mode().mode == "n"')
+        end, 20))
+        assert.are.equal(selected, eval('require("terminaut").current()'))
+        assert.is_true(eval(("vim.api.nvim_buf_is_valid(%d)"):format(terminal_buf)))
+        assert.are.equal(-1, eval('vim.fn.jobwait({ require("terminaut").list()[2].job }, 0)[1]'))
+      end)
+    end)
+  end
+end)
+
+describe("panel sidebar focus", function()
+  for _, target_name in ipairs({ "editor", "terminal" }) do
+    it("lets a click focus the " .. target_name .. " after returning to Neovim", function()
+      with_terminal(true, function(job, channel, eval)
+        vim.rpcrequest(channel, "nvim_exec_lua", 'assert(require("terminaut").create())', {})
+        local panel = eval("vim.api.nvim_get_current_win()")
+        local editor = eval("_G.test_editor")
+        vim.rpcrequest(channel, "nvim_exec_lua", [[
+          vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(_G.test_editor), 0, -1, false,
+            { "first line", "second line", "third line", "fourth line" })
+        ]], {})
+        local sidebar = eval([[(function()
+          for _, win in ipairs(vim.api.nvim_list_wins()) do
+            if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "terminaut" then return win end
+          end
+        end)()]])
+        vim.rpcrequest(channel, "nvim_set_current_win", sidebar)
+        vim.fn.chansend(job, "\27[O\27[I")
+        local target = target_name == "editor" and editor or panel
+        local pos = eval(("vim.fn.win_screenpos(%d)"):format(target))
+        local x, y = pos[2] + 8, pos[1] + 2
+        mouse(job, x, y, false)
+        mouse(job, x, y, true)
+        vim.wait(100)
+        assert.is_true(vim.wait(3000, function()
+          return eval(("vim.api.nvim_get_current_win() == %d"):format(target))
+        end, 20))
+        if target_name == "editor" then
+          assert.are.equal(3, eval("vim.api.nvim_win_get_cursor(0)[1]"))
+        else
+          assert.is_true(vim.wait(3000, function()
+            return eval('vim.api.nvim_get_mode().mode == "t"')
+          end, 20))
+        end
+      end)
+    end)
+  end
+end)

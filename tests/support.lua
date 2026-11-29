@@ -1,10 +1,10 @@
 local M = {}
 
 function M.cleanup()
-  local term = require("terminaut")
-  term.hide()
-  for _, terminal in ipairs(term.list()) do
-    term.close(terminal.id)
+  local Terminaut = require("terminaut")
+  Terminaut.hide()
+  for _, terminal in ipairs(Terminaut.list()) do
+    Terminaut.close(terminal.id)
   end
 end
 
@@ -18,7 +18,7 @@ end
 
 function M.mapping(buf, mode, lhs)
   for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(buf, mode)) do
-    if mapping.lhs:lower() == lhs:lower() then
+    if mapping.lhs == lhs then
       return mapping.callback
     end
   end
