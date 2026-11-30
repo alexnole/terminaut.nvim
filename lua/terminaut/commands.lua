@@ -63,8 +63,12 @@ function handlers.move(parts)
     if id then
       return Terminaut.move(current, id)
     end
-  elseif #parts == 2 and id and tonumber(parts[2]) then
-    return Terminaut.move(id, tonumber(parts[2]))
+  elseif #parts == 2 and id then
+    local position = tonumber(parts[2])
+    if position and position % 1 == 0 then
+      ---@cast position integer
+      return Terminaut.move(id, position)
+    end
   end
   return nil, "usage: Terminaut move [id] {position}"
 end
