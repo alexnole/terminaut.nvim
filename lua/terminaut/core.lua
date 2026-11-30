@@ -201,9 +201,14 @@ function M.create(cmd, opts)
   local id = next_id + 1
   local name = opts.name
   if name == nil then
-    local shell = cmd or Config.opts.shell
-    shell = type(shell) == "table" and shell[1] or shell:match("^%s*(%S+)")
-    name = vim.fn.fnamemodify(shell, ":t")
+    local shell_command = cmd or Config.opts.shell
+    local executable
+    if type(shell_command) == "table" then
+      executable = shell_command[1]
+    else
+      executable = shell_command:match("^%s*(%S+)")
+    end
+    name = vim.fn.fnamemodify(executable or "", ":t")
   end
   local valid, err = valid_name(name)
   if not valid then
@@ -232,14 +237,10 @@ function M.create(cmd, opts)
     end,
   })
   local ok, job = pcall(vim.api.nvim_buf_call, buf, function()
-    local env_opts = opts.env
-    if type(cmd) == "table" and cmd.env then
-      env_opts = cmd.env
-    end
     return vim.fn.jobstart(cmd or Config.opts.shell, {
       term = true,
       cwd = opts.cwd,
-      env = env_opts,
+      env = opts.env,
       on_exit = function(_, status)
         vim.schedule(function()
           handle_exit(terminal, opts.auto_close, status)
@@ -338,7 +339,13 @@ end
 
 local function add(profiles, by_name, name, cmd, opts)
   opts = opts or {}
-  local profile = { name = name, cmd = vim.deepcopy(cmd) }
+  local command
+  if type(cmd) == "table" then
+    command = vim.deepcopy(cmd)
+  else
+    command = { cmd }
+  end
+  local profile = { name = name, cmd = command }
   if opts.env then
     profile.env = vim.deepcopy(opts.env)
   end
