@@ -32,12 +32,14 @@ describe("core", function()
 
   it("runs commands with the requested directory and environment", function()
     local result = vim.fn.tempname()
+    ---@type terminaut.CreateOpts
+    local opts = {
+      cwd = "/",
+      env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
+      auto_close = false,
+    }
     local id =
-      assert(Terminaut.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, {
-        cwd = "/",
-        env = { TERMINAUT_TEST = "works", TERMINAUT_RESULT = result },
-        auto_close = false,
-      }))
+      assert(Terminaut.create({ "sh", "-c", 'printf "%s|%s" "$PWD" "$TERMINAUT_TEST" > "$TERMINAUT_RESULT"' }, opts))
     assert.is_true(vim.wait(3000, function()
       return Terminaut.list()[1].exited
     end))
@@ -95,19 +97,19 @@ describe("core", function()
   it("reports invalid names, positions, and ids without changing state", function()
     local id = assert(Terminaut.create())
     for _, name in ipairs({ "", "\n" }) do
-      local ok, err = Terminaut.rename(id, name)
-      assert.is_nil(ok)
-      assert.is_truthy(err:match("name"))
+      local renamed, rename_err = Terminaut.rename(id, name)
+      assert.is_nil(renamed)
+      assert.is_truthy(rename_err and rename_err:match("name"))
     end
-    local ok, err = Terminaut.create(nil, { name = "\n" })
-    assert.is_nil(ok)
-    assert.is_truthy(err:match("name"))
-    ok, err = Terminaut.move(id, 0)
-    assert.is_nil(ok)
-    assert.is_truthy(err:match("position"))
-    ok, err = Terminaut.close(9999)
-    assert.is_nil(ok)
-    assert.is_truthy(err:match("unknown terminal"))
+    local created, create_err = Terminaut.create(nil, { name = "\n" })
+    assert.is_nil(created)
+    assert.is_truthy(create_err and create_err:match("name"))
+    local moved, move_err = Terminaut.move(id, 0)
+    assert.is_nil(moved)
+    assert.is_truthy(move_err and move_err:match("position"))
+    local closed, close_err = Terminaut.close(9999)
+    assert.is_nil(closed)
+    assert.is_truthy(close_err and close_err:match("unknown terminal"))
     assert.are.equal(id, Terminaut.current())
     assert.are.equal(1, #Terminaut.list())
   end)
@@ -141,7 +143,7 @@ describe("core", function()
     end))
     local ok, err = Terminaut.select(id)
     assert.is_nil(ok)
-    assert.is_truthy(err:match("unknown terminal"))
+    assert.is_truthy(err and err:match("unknown terminal"))
   end)
 
   it("restores state after shell or key setup failures", function()
@@ -149,18 +151,18 @@ describe("core", function()
     Terminaut.setup({ shell = { "/nonexistent/terminaut-shell" } })
     local id, err = Terminaut.create()
     assert.is_nil(id)
-    assert.is_truthy(err:match("failed to start"))
+    assert.is_truthy(err and err:match("failed to start"))
     assert.are.equal(original, Terminaut.current())
     Terminaut.setup({ shell = { "sh" } })
     local keys = require("terminaut.panel")
     local setup = keys.setup_terminal_keys
-    keys.setup_terminal_keys = function()
+    rawset(keys, "setup_terminal_keys", function()
       error("simulated mapping failure")
-    end
+    end)
     id, err = Terminaut.create()
-    keys.setup_terminal_keys = setup
+    rawset(keys, "setup_terminal_keys", setup)
     assert.is_nil(id)
-    assert.is_truthy(err:match("failed to configure terminal keys"))
+    assert.is_truthy(err and err:match("failed to configure terminal keys"))
     assert.are.equal(original, Terminaut.current())
     assert.are.equal(1, #Terminaut.list())
   end)
@@ -175,6 +177,7 @@ describe("core", function()
   end)
 
   it("distinguishes command, environment and focus from toggle", function()
+    ---@type terminaut.CreateOpts
     local opts = { cwd = "/", env = { TERMINAUT_ID = "one" }, count = 3 }
     assert(Terminaut.focus(nil, opts))
     local first = Terminaut.current()
@@ -191,6 +194,7 @@ describe("core", function()
   end)
 
   it("reuses an exited command with the same identity", function()
+    ---@type terminaut.Command
     local cmd = { "sh", "-c", "exit 7" }
     assert(Terminaut.focus(cmd, { count = 6, auto_close = false }))
     local id = Terminaut.current()
@@ -232,9 +236,10 @@ describe("shell profiles", function()
     setup_with_invalid_opts({ shell = { default = { "zsh" } } })
     setup_with_invalid_opts({ shell = 42 })
     Terminaut.setup({ profiles = { { name = "broken", cmd = {} } } })
-    Terminaut.setup({ profiles = "invalid" })
-    vim.notify = notify
+    setup_with_invalid_opts({ profiles = "invalid" })
+    rawset(vim, "notify", notify)
     assert.are.equal(4, #messages)
+    assert.is_truthy(messages[1]:find("command string or list of arguments", 1, true))
   end)
 
   it("always offers available built-in quick profiles", function()
@@ -245,17 +250,18 @@ describe("shell profiles", function()
     local ok, err = xpcall(function()
       Terminaut.setup({})
       vim.env.TMUX = nil
-      vim.fn.exepath = function(name)
+      rawset(vim.fn, "exepath", function(name)
         local available = { bash = "/bin/bash", fish = "/usr/bin/fish", tmux = "/usr/bin/tmux" }
         return available[name] or ""
-      end
+      end)
+      ---@type terminaut.ShellProfile[]
       local profiles = Core.shell_profiles()
       assert.are.equal(3, #profiles)
       assert.are.same({ "bash", "fish", "tmux" }, { profiles[1].name, profiles[2].name, profiles[3].name })
       assert.are.same({ "/bin/bash" }, profiles[1].cmd)
       assert.is_nil(profiles[4])
     end, debug.traceback)
-    vim.fn.exepath = exepath
+    rawset(vim.fn, "exepath", exepath)
     vim.env.TMUX = tmux
     if not ok then
       error(err)
@@ -268,9 +274,9 @@ describe("shell profiles", function()
     end
     local exepath, tmux = vim.fn.exepath, vim.env.TMUX
     local ok, err = xpcall(function()
-      vim.fn.exepath = function(name)
+      rawset(vim.fn, "exepath", function(name)
         return name == "tmux" and "/usr/bin/tmux" or ""
-      end
+      end)
       Terminaut.setup({})
 
       vim.env.TMUX = "/tmp/tmux-123/default,1,0"
@@ -282,7 +288,7 @@ describe("shell profiles", function()
       assert.are.equal(1, #profiles)
       assert.are.equal("tmux", profiles[1].name)
     end, debug.traceback)
-    vim.fn.exepath = exepath
+    rawset(vim.fn, "exepath", exepath)
     vim.env.TMUX = tmux
     if not ok then
       error(err)
@@ -291,9 +297,9 @@ describe("shell profiles", function()
 
   it("combines configured profiles with detected defaults", function()
     local exepath = vim.fn.exepath
-    vim.fn.exepath = function(name)
+    rawset(vim.fn, "exepath", function(name)
       return name == "bash" and "/bin/bash" or ""
-    end
+    end)
     local ok, err = xpcall(function()
       Terminaut.setup({ profiles = { { name = "Custom", cmd = { "bash", "-l" } } } })
       local profiles = Core.shell_profiles()
@@ -302,7 +308,7 @@ describe("shell profiles", function()
       assert.are.equal("Custom", profiles[2].name)
       assert.are.same({ "bash", "-l" }, profiles[2].cmd)
     end, debug.traceback)
-    vim.fn.exepath = exepath
+    rawset(vim.fn, "exepath", exepath)
     if not ok then
       error(err)
     end

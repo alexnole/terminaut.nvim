@@ -10,7 +10,7 @@ local original_notify = vim.notify
 describe("config", function()
   before_each(function()
     Support.cleanup()
-    vim.notify = original_notify
+    rawset(vim, "notify", original_notify)
     notify = original_notify
   end)
   it("merges user options with defaults", function()
@@ -28,11 +28,11 @@ describe("config", function()
     local previous = Config.opts
     local saved_notify = vim.notify
     local message
-    vim.notify = function(msg)
+    rawset(vim, "notify", function(msg)
       message = msg
-    end
+    end)
     Terminaut.setup({ height = 0 })
-    vim.notify = saved_notify
+    rawset(vim, "notify", saved_notify)
     assert.is_truthy(message:match("height"))
     assert.are.equal(previous, Config.opts)
   end)
@@ -47,11 +47,11 @@ describe("config", function()
       { { custom = { "x", "hide", invalid_option = true } }, "invalid key option" },
     }) do
       local message
-      vim.notify = function(msg)
+      rawset(vim, "notify", function(msg)
         message = msg
-      end
+      end)
       Config.setup({ keys = case[1] })
-      vim.notify = notify
+      rawset(vim, "notify", notify)
       assert.is_truthy(message:match(case[2]))
       assert.are.equal(previous, Config.opts)
     end

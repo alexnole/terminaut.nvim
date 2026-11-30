@@ -8,7 +8,7 @@ local original_notify = vim.notify
 describe(":Terminaut", function()
   before_each(function()
     Support.cleanup()
-    vim.notify = original_notify
+    rawset(vim, "notify", original_notify)
     Terminaut.setup({ shell = { "sh" }, auto_insert = false })
   end)
   it("completes available actions", function()
@@ -36,20 +36,20 @@ describe(":Terminaut", function()
   it("rejects arguments to new", function()
     local saved_notify = vim.notify
     local message
-    vim.notify = function(msg)
+    rawset(vim, "notify", function(msg)
       message = msg
-    end
+    end)
     vim.cmd("Terminaut new unexpected")
-    vim.notify = saved_notify
+    rawset(vim, "notify", saved_notify)
     assert.is_truthy(message:match("usage: Terminaut new"))
     assert.are.equal(0, #Terminaut.list())
   end)
 
   it("reports invalid interactive arguments", function()
     local messages = {}
-    vim.notify = function(msg)
+    rawset(vim, "notify", function(msg)
       messages[#messages + 1] = msg
-    end
+    end)
     for _, command in ipairs({ "Terminaut close invalid", "Terminaut select", "Terminaut move 1 invalid" }) do
       vim.cmd(command)
     end

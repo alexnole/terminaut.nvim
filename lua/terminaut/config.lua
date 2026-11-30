@@ -4,7 +4,7 @@ local key_options =
   { mode = true, desc = true, expr = true, silent = true, nowait = true, remap = true, replace_keycodes = true }
 local actions = { term_normal = true, hide = true, open_file = true }
 
----@class terminaut.Config
+---@type terminaut.ConfigResolved
 local defaults = {
   -- Height of the terminal panel.
   height = 15,
@@ -18,7 +18,7 @@ local defaults = {
   shell = vim.o.shell,
   ---@type terminaut.ShellProfile[]
   profiles = {},
-  ---@class terminaut.SidebarConfig
+  ---@type terminaut.SidebarConfig
   sidebar = { position = "right", width = 24 },
   ---@type table<string, terminaut.Key|false>
   keys = {
@@ -28,9 +28,14 @@ local defaults = {
   },
 }
 
----@type terminaut.Config
+---@type terminaut.ConfigResolved
 M.opts = vim.deepcopy(defaults)
 
+---@param name string
+---@param spec terminaut.Key
+---@param seen table<string, string>
+---@return boolean? valid
+---@return string? err
 local function validate_key(name, spec, seen)
   if type(name) ~= "string" then
     return nil, "invalid key mapping: " .. tostring(name)
@@ -59,7 +64,17 @@ local function validate_key(name, spec, seen)
       end
     end
   end
-  local modes = type(spec.mode) == "table" and spec.mode or { spec.mode or "n" }
+  ---@type terminaut.KeyMode[]
+  local modes = {}
+  local configured_modes = spec.mode
+  if type(configured_modes) == "table" then
+    ---@cast configured_modes terminaut.KeyMode[]
+    vim.list_extend(modes, configured_modes)
+  elseif configured_modes == "t" then
+    modes[1] = "t"
+  else
+    modes[1] = "n"
+  end
   if #modes == 0 then
     return nil, "key mode must not be empty: " .. name
   end
@@ -77,6 +92,9 @@ local function validate_key(name, spec, seen)
   return true
 end
 
+---@param keys table<string, terminaut.Key|false>
+---@return terminaut.Key[]? mappings
+---@return string? err
 function M.resolve_keys(keys)
   if type(keys) ~= "table" or vim.islist(keys) then
     return nil, "keys must be a table of named mappings"
@@ -87,8 +105,8 @@ function M.resolve_keys(keys)
     return tostring(a) < tostring(b)
   end)
   for _, name in ipairs(names) do
-    if keys[name] ~= false then
-      local spec = keys[name]
+    local spec = keys[name]
+    if spec then
       local ok
       local err
       ok, err = validate_key(name, spec, seen)

@@ -56,7 +56,7 @@ local function with_terminal(auto_insert, test, first_override, start_insert, fi
         '#require("terminaut").list() == 1 and '
           .. (initial_insert and 'vim.api.nvim_get_mode().mode == "t"' or 'vim.api.nvim_get_mode().mode ~= "t"')
       )
-      return ready and result
+      return ready and result == true
     end, 20))
     test(job, channel, eval)
   end, debug.traceback)
@@ -82,7 +82,7 @@ local original_getmousepos = vim.fn.getmousepos
 describe("terminal panel", function()
   before_each(function()
     Support.cleanup()
-    vim.fn.getmousepos = original_getmousepos
+    rawset(vim.fn, "getmousepos", original_getmousepos)
     editor = vim.api.nvim_get_current_win()
     getmousepos = vim.fn.getmousepos
     Terminaut.setup({ shell = { "sh" }, auto_insert = false })
@@ -120,7 +120,8 @@ describe("terminal panel", function()
       assert.is_truthy(line:find("  ", 1, true))
     end
     assert.are.equal("", vim.wo[panel].winbar)
-    assert(Terminaut.close(Terminaut.current()))
+    local current = assert(Terminaut.current())
+    assert(Terminaut.close(current))
     assert.is_nil(Support.sidebar())
     assert.is_truthy(vim.wo[panel].winbar:find("", 1, true))
   end)
@@ -147,9 +148,9 @@ describe("terminal panel", function()
 
   it("opens the shell picker with A from the sidebar", function()
     local exepath = vim.fn.exepath
-    vim.fn.exepath = function()
+    rawset(vim.fn, "exepath", function()
       return ""
-    end
+    end)
     Terminaut.setup({
       shell = { "sh" },
       profiles = {
@@ -160,19 +161,19 @@ describe("terminal panel", function()
     assert(Terminaut.create())
     local selected
     local select = vim.ui.select
-    vim.ui.select = function(items, opts, callback)
+    rawset(vim.ui, "select", function(items, opts, callback)
       selected = { items = items, prompt = opts.prompt }
       callback(items[1])
-    end
+    end)
     local sidebar = assert(Support.sidebar())
     assert(Support.mapping(vim.api.nvim_win_get_buf(sidebar), "n", "A"))()
     assert.is_true(vim.wait(1000, function()
       return #Terminaut.list() == 3
     end))
-    vim.ui.select = select
+    rawset(vim.ui, "select", select)
     assert.are.equal("Select shell", selected.prompt)
     assert.are.equal("Picked shell", Terminaut.list()[3].name)
-    vim.fn.exepath = exepath
+    rawset(vim.fn, "exepath", exepath)
   end)
 
   it("renames and deletes the terminal under the sidebar cursor", function()
@@ -183,12 +184,12 @@ describe("terminal panel", function()
     vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
 
     local input = vim.ui.input
-    vim.ui.input = function(opts, callback)
+    rawset(vim.ui, "input", function(opts, callback)
       assert.are.equal("sh", opts.default)
       callback("renamed")
-    end
+    end)
     assert(Support.mapping(buf, "n", "r"))()
-    vim.ui.input = input
+    rawset(vim.ui, "input", input)
     assert.are.equal("renamed", Terminaut.list()[1].name)
 
     vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
@@ -204,14 +205,14 @@ describe("terminal panel", function()
     local Terminal = require("terminaut.core")
     local has_child_process = Terminal.has_child_process
     local select = vim.ui.select
-    Terminal.has_child_process = function(id)
+    rawset(Terminal, "has_child_process", function(id)
       return id == first
-    end
+    end)
     local choice
-    vim.ui.select = function(items, opts, callback)
+    rawset(vim.ui, "select", function(items, opts, callback)
       choice = { items = items, prompt = opts.prompt }
       callback("No")
-    end
+    end)
     local sidebar = assert(Support.sidebar())
     local buf = vim.api.nvim_win_get_buf(sidebar)
     vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
@@ -221,12 +222,12 @@ describe("terminal panel", function()
     assert.are.equal("No", choice.items[2])
     assert.is_truthy(choice.prompt:find("process is still running", 1, true))
 
-    vim.ui.select = function(_, _, callback)
+    rawset(vim.ui, "select", function(_, _, callback)
       callback("Yes")
-    end
+    end)
     assert(Support.mapping(buf, "n", "d"))()
-    Terminal.has_child_process = has_child_process
-    vim.ui.select = select
+    rawset(Terminal, "has_child_process", has_child_process)
+    rawset(vim.ui, "select", select)
     assert.are.equal(1, #Terminaut.list())
     assert.are_not.equal(first, Terminaut.list()[1].id)
   end)
@@ -282,14 +283,14 @@ describe("terminal panel", function()
     vim.api.nvim_win_set_cursor(sidebar, { 1, 0 })
     assert(Support.mapping(buf, "n", "<CR>"))()
     assert.are.equal(first, Terminaut.current())
-    vim.fn.getmousepos = function()
+    rawset(vim.fn, "getmousepos", function()
       return { winid = sidebar, line = 2 }
-    end
+    end)
     assert(Support.mapping(buf, "n", "<LeftMouse>"))()
     assert.are.equal(first, Terminaut.current())
     assert.are.equal(2, vim.api.nvim_win_get_cursor(sidebar)[1])
     assert(Support.mapping(buf, "n", "<2-LeftMouse>"))()
-    vim.fn.getmousepos = getmousepos
+    rawset(vim.fn, "getmousepos", getmousepos)
     assert.are.equal(second, Terminaut.current())
   end)
 
@@ -562,14 +563,16 @@ describe("panel winbar mouse", function()
         channel,
         "nvim_exec_lua",
         [[
-        vim.fn.exepath = function() return "" end
+        rawset(vim.fn, "exepath", function()
+          return ""
+        end)
         require("terminaut").setup({ shell = {
           "sh",
         }, profiles = { { name = "Test shell", cmd = { "sh" } } } })
-        vim.ui.select = function(items, _, callback)
+        rawset(vim.ui, "select", function(items, _, callback)
           _G.shell_choices = items
           _G.choose_shell = callback
-        end
+        end)
       ]],
         {}
       )

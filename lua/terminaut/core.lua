@@ -1,27 +1,23 @@
 local M = {}
 
----@class terminaut.Terminal
----@field id integer
----@field name string
----@field buf integer
----@field job integer
----@field exited boolean
----@field status? integer
----@field initializing boolean
-
 ---@type table<integer, terminaut.Terminal>
 local terminals = {}
+---@type integer[]
 local order = {}
+---@type table<integer, terminaut.TerminalIdentity>
 local identities = {}
+---@type table<integer, boolean?>
 local start_insert_overrides = {}
+---@type table<integer, boolean?>
 local auto_insert_overrides = {}
 local next_id = 0
----@type fun(event: "changed"|"selected")
+---@type fun(event: terminaut.TerminalEvent)
 local on_change = function(_) end
 local remove
+---@type integer?
 M.current = nil
 
----@param callback fun(event: "changed"|"selected")
+---@param callback fun(event: terminaut.TerminalEvent)
 function M.on_change(callback)
   on_change = callback
 end
@@ -70,10 +66,14 @@ function M.list()
   return ret
 end
 
+---@param id integer
+---@return terminaut.Terminal?
 function M.get(id)
   return terminals[id]
 end
 
+---@param id integer
+---@return boolean
 function M.has_child_process(id)
   return require("terminaut.util").has_child_process(terminals[id])
 end
@@ -98,7 +98,7 @@ function M.start_insert_enabled(id)
   return enabled
 end
 
----@param cmd? string|string[]
+---@param cmd? terminaut.Command
 ---@param opts? terminaut.CreateOpts
 local function identity(cmd, opts)
   opts = opts or {}
@@ -110,7 +110,7 @@ local function identity(cmd, opts)
   }
 end
 
----@param cmd? string|string[]
+---@param cmd? terminaut.Command
 ---@param opts? terminaut.CreateOpts
 ---@return terminaut.Terminal?
 function M.find(cmd, opts)
@@ -183,7 +183,7 @@ local function handle_exit(terminal, auto_close, status)
   refresh()
 end
 
----@param cmd? string|string[]
+---@param cmd? terminaut.Command
 ---@param opts? terminaut.CreateOpts
 ---@return integer? id
 ---@return string? err
@@ -271,6 +271,9 @@ function M.create(cmd, opts)
   return id
 end
 
+---@param id integer
+---@return boolean? ok
+---@return string? err
 function M.select(id)
   if not terminals[id] then
     return nil, unknown_terminal(id)
@@ -280,6 +283,10 @@ function M.select(id)
   return true
 end
 
+---@param id integer
+---@param name string
+---@return boolean? ok
+---@return string? err
 function M.rename(id, name)
   local terminal = terminals[id]
   if not terminal then
@@ -294,6 +301,10 @@ function M.rename(id, name)
   return true
 end
 
+---@param id integer
+---@param position integer
+---@return boolean? ok
+---@return string? err
 function M.move(id, position)
   if not terminals[id] then
     return nil, unknown_terminal(id)
@@ -323,6 +334,9 @@ remove = function(id)
   end
 end
 
+---@param id integer
+---@return boolean? ok
+---@return string? err
 function M.close(id)
   local terminal = terminals[id]
   if not terminal then
@@ -337,6 +351,11 @@ function M.close(id)
   return true
 end
 
+---@param profiles terminaut.ShellProfile[]
+---@param by_name table<string, integer>
+---@param name string
+---@param cmd terminaut.Command
+---@param opts? terminaut.ShellProfile
 local function add(profiles, by_name, name, cmd, opts)
   opts = opts or {}
   local command
@@ -549,6 +568,7 @@ local function win_profiles()
   return profiles
 end
 
+---@return terminaut.ShellProfile[]
 function M.shell_profiles()
   local config = require("terminaut.config").opts
   local profiles, by_name = {}, {}

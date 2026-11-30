@@ -86,8 +86,6 @@ local function select_line(mouse)
 end
 
 --- Create a terminal when the winbar's plus button is clicked.
----@param _ integer
----@param _ integer
 ---@param button string
 function M.new_terminal(_, _, button)
   if button == "r" then
@@ -108,7 +106,7 @@ function M.new_terminal(_, _, button)
         end
         local id, err = Terminal.create(profile.cmd, { name = profile.name, env = profile.env })
         if not id then
-          vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
+          vim.notify(err or "Failed to create terminal", vim.log.levels.ERROR, { title = "Terminaut" })
         end
       end)
     end)
@@ -126,14 +124,12 @@ function M.new_terminal(_, _, button)
     created = id
     if not id then
       vim.on_key(nil, mouse_click_ns)
-      vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
+      vim.notify(err or "Failed to create terminal", vim.log.levels.ERROR, { title = "Terminaut" })
     end
   end)
 end
 
 --- Focus the sidebar when its winbar is clicked.
----@param _ integer
----@param _ integer
 ---@param button string
 function M.focus_sidebar(_, _, button)
   if button ~= "l" or not valid(sidebar) then
@@ -383,6 +379,7 @@ end
 ---@param terminal terminaut.Terminal
 function M.setup_terminal_keys(terminal)
   local mappings = assert(Config.resolve_keys(Config.opts.keys))
+  ---@type terminaut.KeyContext
   local ctx = { id = terminal.id, buf = terminal.buf }
   vim.api.nvim_create_autocmd("TermLeave", {
     buffer = terminal.buf,
@@ -392,10 +389,16 @@ function M.setup_terminal_keys(terminal)
   })
 
   for _, spec in ipairs(mappings) do
-    local opts = vim.deepcopy(spec)
-    opts[1], opts[2], opts.mode = nil, nil, nil
-    opts.buffer = terminal.buf
-    opts.silent = opts.silent ~= false
+    ---@type vim.keymap.set.Opts
+    local opts = {
+      buffer = terminal.buf,
+      desc = spec.desc,
+      expr = spec.expr,
+      nowait = spec.nowait,
+      remap = spec.remap,
+      replace_keycodes = spec.replace_keycodes,
+      silent = spec.silent ~= false,
+    }
     local action = spec[2]
     if type(action) == "string" and Actions[action] then
       action = Actions[action]
@@ -434,7 +437,7 @@ function M.setup_sidebar_keys(buf, win, select_sidebar_line)
       end
       local ok, err = Terminal.rename(terminal.id, name)
       if not ok then
-        vim.notify(err, vim.log.levels.ERROR, { title = "Terminaut" })
+        vim.notify(err or "Failed to rename terminal", vim.log.levels.ERROR, { title = "Terminaut" })
       end
     end)
   end, { buffer = buf, silent = true, desc = "Rename terminal" })
