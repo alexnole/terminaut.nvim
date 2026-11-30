@@ -122,7 +122,7 @@ function M.setup(opts)
     return true
   end
   if not command_valid(merged.shell) then
-    return invalid("shell must be a nonempty command")
+    return invalid("shell must be a nonempty command string or list of arguments (e.g. { 'zsh' })")
   end
   if type(merged.profiles) ~= "table" or not vim.islist(merged.profiles) then
     return invalid("profiles must be a list")

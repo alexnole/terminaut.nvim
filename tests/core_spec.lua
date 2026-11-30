@@ -5,6 +5,11 @@ local MiniTest = package.loaded["mini.test"]
 local Support = require("support")
 local Terminaut = require("terminaut")
 
+---@param opts any
+local function setup_with_invalid_opts(opts)
+  Terminaut.setup(opts)
+end
+
 local function setup_test()
   Terminaut.setup({ shell = { "sh" }, auto_insert = false })
 end
@@ -221,11 +226,11 @@ describe("shell profiles", function()
   it("validates shell configuration", function()
     local notify = vim.notify
     local messages = {}
-    vim.notify = function(message)
+    rawset(vim, "notify", function(message)
       messages[#messages + 1] = message
-    end
-    Terminaut.setup({ shell = {} })
-    Terminaut.setup({ shell = 42 })
+    end)
+    setup_with_invalid_opts({ shell = { default = { "zsh" } } })
+    setup_with_invalid_opts({ shell = 42 })
     Terminaut.setup({ profiles = { { name = "broken", cmd = {} } } })
     Terminaut.setup({ profiles = "invalid" })
     vim.notify = notify
