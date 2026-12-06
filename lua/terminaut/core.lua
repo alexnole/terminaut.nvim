@@ -45,7 +45,7 @@ end
 
 local function update_process_names()
   local Util = require("terminaut.util")
-  if Util.is_mac() then
+  if Util.is_mac() or Util.is_windows() then
     if process_name_query_running then
       return
     end
@@ -65,7 +65,8 @@ local function update_process_names()
       return
     end
     process_name_query_running = true
-    Util.macos_foreground_process_names(active, function(names)
+    local query = Util.is_mac() and Util.macos_foreground_process_names or Util.windows_foreground_process_names
+    query(active, function(names)
       vim.schedule(function()
         process_name_query_running = false
         local changed = false
@@ -105,7 +106,7 @@ end
 
 local function start_process_name_timer()
   local Util = require("terminaut.util")
-  if not Util.is_linux() and not Util.is_mac() then
+  if not Util.is_linux() and not Util.is_mac() and not Util.is_windows() then
     return
   end
   if not process_name_timer then
@@ -114,7 +115,7 @@ local function start_process_name_timer()
   if process_name_timer:is_active() then
     return
   end
-  process_name_timer:start(0, 200, function()
+  process_name_timer:start(0, Util.is_windows() and 1000 or 200, function()
     if process_name_update_scheduled then
       return
     end

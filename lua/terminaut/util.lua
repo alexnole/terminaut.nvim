@@ -122,6 +122,106 @@ function M.macos_foreground_process_names(terminals, callback)
   end)
 end
 
+local windows_shells = {
+  ["bash.exe"] = true,
+  ["cmd.exe"] = true,
+  ["git-bash.exe"] = true,
+  ["git-cmd.exe"] = true,
+  ["ubuntu.exe"] = true,
+  ["ubuntu1804.exe"] = true,
+  ["debian.exe"] = true,
+  ["kali.exe"] = true,
+  ["opensuse-42.exe"] = true,
+  ["sles-12.exe"] = true,
+  ["powershell.exe"] = true,
+  ["pwsh.exe"] = true,
+  ["wsl.exe"] = true,
+}
+
+local windows_helpers = {
+  ["conhost.exe"] = true,
+}
+
+--- Parse a PowerShell process snapshot into heuristic terminal process names.
+---@param output string
+---@param pids integer[]
+---@return table<integer, string>
+function M.parse_windows_processes(output, pids)
+  local processes, children, result = {}, {}, {}
+  for line in output:gmatch("[^\r\n]+") do
+    local pid, ppid, name = line:match("^(%d+)|(%d+)|([^|]+)$")
+    pid, ppid = tonumber(pid), tonumber(ppid)
+    if pid and ppid and name then
+      name = name:lower()
+      processes[pid] = name
+      children[ppid] = children[ppid] or {}
+      children[ppid][#children[ppid] + 1] = pid
+    end
+  end
+
+  for _, root_pid in ipairs(pids) do
+    local pid = root_pid
+    local seen = {}
+    while processes[pid] and windows_shells[processes[pid]] and not seen[pid] do
+      seen[pid] = true
+      local child
+      for _, child_pid in ipairs(children[pid] or {}) do
+        local child_name = processes[child_pid]
+        if child_name and not windows_helpers[child_name] then
+          child = child_pid
+          break
+        end
+      end
+      if not child then
+        break
+      end
+      pid = child
+    end
+    local name = processes[pid]
+    if name then
+      result[root_pid] = name
+    end
+  end
+  return result
+end
+
+--- Query Windows process names for terminal jobs asynchronously.
+---@param terminals terminaut.Terminal[]
+---@param callback fun(names: table<integer, string>)
+function M.windows_foreground_process_names(terminals, callback)
+  local pids = {}
+  for _, terminal in ipairs(terminals) do
+    local ok, pid = pcall(vim.fn.jobpid, terminal.job)
+    if ok and pid and pid > 0 then
+      pids[#pids + 1] = pid
+    end
+  end
+  if #pids == 0 then
+    callback({})
+    return
+  end
+
+  local script = [[
+    Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,Name |
+      ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId,$_.ParentProcessId,$_.Name }
+  ]]
+  local ok = pcall(
+    vim.system,
+    { "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script },
+    { text = true, timeout = 1500 },
+    function(result)
+      if result.code ~= 0 then
+        callback({})
+        return
+      end
+      callback(M.parse_windows_processes(result.stdout or "", pids))
+    end
+  )
+  if not ok then
+    callback({})
+  end
+end
+
 --- Return whether a live terminal has a child process.
 ---@param terminal terminaut.Terminal?
 ---@return boolean
