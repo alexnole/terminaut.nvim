@@ -149,6 +149,40 @@ describe("terminal panel", function()
     assert.is_truthy(winbar.str:find(" sh", 1, true))
   end)
 
+  it("tracks a Linux foreground process and restores the shell name", function()
+    if vim.fn.has("linux") ~= 1 then
+      MiniTest.skip("foreground process tracking is Linux-only")
+    end
+    Terminaut.setup({ shell = { "sh" }, auto_close = false, auto_insert = false })
+    local id = assert(Terminaut.create())
+    local terminal = assert(Core.get(id))
+    local channel = vim.bo[terminal.buf].channel
+    assert.are.equal("sh", terminal.name)
+
+    assert.is_true(vim.fn.chansend(channel, "sleep 0.5\n") > 0)
+    assert.is_true(vim.wait(2000, function()
+      return Core.get(id).name == "sleep"
+    end, 20))
+    assert.is_true(vim.wait(2000, function()
+      return Core.get(id).name == "sh"
+    end, 20))
+
+    assert.is_true(vim.fn.chansend(channel, "sleep 0.5 &\n") > 0)
+    assert.is_true(vim.wait(1000, function()
+      return Core.has_child_process(id)
+    end, 20))
+    assert.are.equal("sh", Core.get(id).name)
+
+    assert(Terminaut.close(id))
+    local fixed_id = assert(Terminaut.create(nil, { name = "Fixed" }))
+    local fixed = assert(Core.get(fixed_id))
+    assert.is_true(vim.fn.chansend(vim.bo[fixed.buf].channel, "sleep 0.5\n") > 0)
+    assert.is_true(vim.wait(1000, function()
+      return Core.has_child_process(fixed_id)
+    end, 20))
+    assert.are.equal("Fixed", Core.get(fixed_id).name)
+  end)
+
   it("creates a terminal from the winbar callback", function()
     assert(Terminaut.create())
     Panel.new_terminal(0, 1, "l")

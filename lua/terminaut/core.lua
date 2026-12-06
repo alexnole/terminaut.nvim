@@ -11,6 +11,8 @@ local start_insert_overrides = {}
 ---@type table<integer, boolean?>
 local auto_insert_overrides = {}
 local next_id = 0
+local process_name_timer
+local process_name_update_scheduled = false
 ---@type fun(event: terminaut.TerminalEvent)
 local on_change = function(_) end
 local remove
@@ -24,6 +26,61 @@ end
 
 local function refresh()
   on_change("changed")
+end
+
+local function stop_process_name_timer_if_idle()
+  if process_name_timer then
+    for _, id in ipairs(order) do
+      local terminal = terminals[id]
+      if terminal and terminal.auto_name and not terminal.exited then
+        return
+      end
+    end
+    process_name_timer:stop()
+    process_name_timer:close()
+    process_name_timer = nil
+  end
+end
+
+local function update_process_names()
+  local Util = require("terminaut.util")
+  local changed = false
+  for _, id in ipairs(order) do
+    local terminal = terminals[id]
+    if terminal and terminal.auto_name and not terminal.exited then
+      local name = Util.foreground_process_name(terminal) or terminal.default_name
+      if name and name ~= terminal.name then
+        terminal.name = name
+        changed = true
+      end
+    end
+  end
+  if changed then
+    refresh()
+  end
+  stop_process_name_timer_if_idle()
+end
+
+local function start_process_name_timer()
+  if not require("terminaut.util").is_linux() then
+    return
+  end
+  if not process_name_timer then
+    process_name_timer = vim.uv.new_timer()
+  end
+  if process_name_timer:is_active() then
+    return
+  end
+  process_name_timer:start(0, 200, function()
+    if process_name_update_scheduled then
+      return
+    end
+    process_name_update_scheduled = true
+    vim.schedule(function()
+      process_name_update_scheduled = false
+      update_process_names()
+    end)
+  end)
 end
 
 ---@param id integer
@@ -242,6 +299,10 @@ local function handle_exit(terminal, auto_close, status)
   end
   terminal.exited = true
   terminal.status = status
+  if terminal.auto_name and terminal.default_name then
+    terminal.name = terminal.default_name
+  end
+  stop_process_name_timer_if_idle()
   if auto_close then
     M.close(terminal.id)
     return
@@ -285,6 +346,8 @@ function M.create(cmd, opts)
   local terminal = {
     id = id,
     name = name,
+    default_name = name,
+    auto_name = opts.name == nil,
     icon = opts.icon,
     buf = buf,
     job = 0,
@@ -325,6 +388,9 @@ function M.create(cmd, opts)
     return nil, "failed to start terminal: " .. tostring(job)
   end
   terminal.job = job
+  if terminal.auto_name then
+    start_process_name_timer()
+  end
   setup_autoinsert(terminal)
   local keys_ok, keys_err = pcall(require("terminaut.panel").setup_terminal_keys, terminal)
   if not keys_ok then
@@ -369,6 +435,8 @@ function M.rename(id, name)
     return nil, err
   end
   terminal.name = name
+  terminal.auto_name = false
+  stop_process_name_timer_if_idle()
   refresh()
   return true
 end
@@ -401,6 +469,7 @@ remove = function(id)
   start_insert_overrides[id] = nil
   auto_insert_overrides[id] = nil
   table.remove(order, index)
+  stop_process_name_timer_if_idle()
   if M.current == id then
     M.current = order[math.min(index, #order)]
   end

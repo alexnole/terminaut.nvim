@@ -124,6 +124,7 @@ local defaults = {
 - `auto_close`: close a terminal when its process exits.
 - `sidebar.position`: place the sidebar on the `"left"` or `"right"`.
 - `sidebar.width`: sidebar width in columns.
+- Terminals created without an explicit `name` follow the foreground process name on Linux, then return to the shell name when the process exits. Explicitly named terminals keep their name.
 - `keys`: named mappings for terminal buffers. Set a mapping to `false` to disable it. Actions are `term_normal`, `hide`, `open_file`, or a callback receiving `{ id, buf }`.
 
 `start_insert`, `auto_insert`, and `auto_close` default to `true`. Each can also be overridden when creating a terminal:

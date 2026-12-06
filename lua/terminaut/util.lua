@@ -16,6 +16,63 @@ function M.is_linux()
   return system() == "Linux"
 end
 
+local function read_proc_file(path, size)
+  local fd = vim.uv.fs_open(path, "r", 0)
+  if not fd then
+    return nil
+  end
+  local data = vim.uv.fs_read(fd, size or 4096, 0)
+  vim.uv.fs_close(fd)
+  return data
+end
+
+--- Return the foreground process name for a Linux terminal job.
+---@param terminal terminaut.Terminal?
+---@return string?
+function M.foreground_process_name(terminal)
+  if not M.is_linux() or not terminal or terminal.exited or terminal.job <= 0 then
+    return nil
+  end
+  local ok, pid = pcall(vim.fn.jobpid, terminal.job)
+  if not ok or not pid or pid <= 0 then
+    return nil
+  end
+  local stat = read_proc_file(("/proc/%d/stat"):format(pid))
+  local fields = stat and stat:match("^%d+ %(.+%) (.*)$")
+  if not fields then
+    return nil
+  end
+  local index = 0
+  local foreground_pgid
+  for field in fields:gmatch("%S+") do
+    index = index + 1
+    -- stat starts at field 3 (state); tpgid is field 8.
+    if index == 6 then
+      foreground_pgid = tonumber(field)
+      break
+    end
+  end
+  if not foreground_pgid or foreground_pgid <= 0 then
+    return nil
+  end
+
+  local process_path = ("/proc/%d/cmdline"):format(foreground_pgid)
+  local cmdline = read_proc_file(process_path)
+  local process = cmdline
+  if process then
+    local nul = process:find("\0", 1, true)
+    process = process:sub(1, nul and nul - 1 or #process)
+  end
+  if not process or process == "" then
+    process = read_proc_file(("/proc/%d/comm"):format(foreground_pgid))
+  end
+  if not process then
+    return nil
+  end
+  process = vim.fn.fnamemodify(vim.trim(process), ":t"):gsub("^%-", "")
+  return process ~= "" and process or nil
+end
+
 --- Return whether a live terminal has a child process.
 ---@param terminal terminaut.Terminal?
 ---@return boolean

@@ -68,6 +68,8 @@
 ---@class terminaut.Terminal
 ---@field id integer
 ---@field name string
+---@field default_name? string
+---@field auto_name? boolean
 ---@field icon? string
 ---@field buf integer
 ---@field job integer
