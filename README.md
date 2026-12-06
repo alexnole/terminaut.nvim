@@ -37,7 +37,14 @@ terminal when shown again. You can also run an explicit action:
 - `:Terminaut close [id]` — close a terminal.
 - `:Terminaut move {position}` or `:Terminaut move {id} {position}` — reorder terminals.
 
-When one terminal is open, click `+` in its winbar to create a terminal with `shell`; right-click to choose a profile. In the sidebar, click a row to focus it, then double-click or press `<CR>` to select it.
+When one terminal is open, click `+` in its winbar to create a terminal with
+`shell`; right-click to choose a profile. In the sidebar, click a row to focus
+it, then double-click or press `<CR>` to select it.
+
+Terminals created without an explicit `name` follow the foreground process on
+Linux and macOS, then return to the shell name. On Windows, the name is
+estimated from the process tree and may reflect a background process. Explicit
+names are unchanged.
 
 Default terminal mappings:
 
@@ -55,7 +62,7 @@ Sidebar mappings:
 
 ## ⚙️ Configuration
 
-The plugin ships with sensible defaults. Configure it with `require("terminaut").setup({ ... })`:
+Configure the plugin with `require("terminaut").setup({ ... })`:
 
 ```lua
 require("terminaut").setup({
@@ -119,15 +126,15 @@ local defaults = {
 
 - `shell`: command used for new terminals. Accepts a string or an argument list; defaults to `vim.o.shell`.
 - `profiles`: custom profiles appended to detected profiles. A profile uses `cmd`, or `path` with optional `args` and `env`. A custom profile with the same name replaces the detected profile.
+- `height`: terminal panel height.
 - `start_insert`: enter terminal mode when creating a terminal.
 - `auto_insert`: enter terminal mode when focusing an existing terminal.
 - `auto_close`: close a terminal when its process exits.
 - `sidebar.position`: place the sidebar on the `"left"` or `"right"`.
 - `sidebar.width`: sidebar width in columns.
-- Terminals created without an explicit `name` follow the foreground process name on Linux and macOS, then return to the shell name when the process exits. On Windows the name is estimated from the process tree and may select a background process. Explicitly named terminals keep their name. macOS and Windows use asynchronous process queries.
 - `keys`: named mappings for terminal buffers. Set a mapping to `false` to disable it. Actions are `term_normal`, `hide`, `open_file`, or a callback receiving `{ id, buf }`.
 
-`start_insert`, `auto_insert`, and `auto_close` default to `true`. Each can also be overridden when creating a terminal:
+These options also accept per-terminal overrides:
 
 ```lua
 require("terminaut").create(nil, {
@@ -137,8 +144,6 @@ require("terminaut").create(nil, {
 })
 ```
 
-Invalid setup options are reported with `vim.notify`; `setup()` does not return a status value.
-
 ### Shell profiles
 
 The profile picker always includes available built-in profiles, followed by entries in `profiles`:
@@ -146,8 +151,6 @@ The profile picker always includes available built-in profiles, followed by entr
 - **Linux**: `bash`, `zsh`, `fish`, `pwsh`, and `tmux` (unless Terminaut is already running inside tmux).
 - **macOS**: the same profiles; `bash`, `zsh`, and `fish` launch as login shells.
 - **Windows**: PowerShell (PowerShell 7 when available, otherwise Windows PowerShell), Git Bash, Command Prompt, and installed WSL distributions. Docker Desktop's internal WSL distributions are omitted.
-
-Default shell profiles show Nerd Font icons in the terminal sidebar. A Nerd Font is required to render these glyphs correctly; custom profiles may set `icon` to choose their own glyph.
 
 ## 🧰 Lua API
 
