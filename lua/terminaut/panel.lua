@@ -104,7 +104,7 @@ function M.new_terminal(_, _, button)
         if not profile then
           return
         end
-        local id, err = Terminal.create(profile.cmd, { name = profile.name, env = profile.env })
+        local id, err = Terminal.create(profile.cmd, { name = profile.name, env = profile.env, icon = profile.icon })
         if not id then
           vim.notify(err or "Failed to create terminal", vim.log.levels.ERROR, { title = "Terminaut" })
         end
@@ -165,7 +165,12 @@ function M.refresh()
       watch_windows()
     end
     local name = current.name:gsub("%%", "%%%%")
-    vim.wo[panel].winbar = "%=%#Title# " .. name .. "  %@v:lua.require'terminaut.panel'.new_terminal@%X%* "
+    local icon = (current.icon or ""):gsub("%%", "%%%%")
+    vim.wo[panel].winbar = "%=%#Title#"
+      .. icon
+      .. " "
+      .. name
+      .. "  %@v:lua.require'terminaut.panel'.new_terminal@%X%* "
     return
   end
   vim.wo[panel].winbar = ""
@@ -175,7 +180,7 @@ function M.refresh()
   end
   local lines, selected = {}, 1
   for i, terminal in ipairs(terminals) do
-    lines[i] = "  " .. terminal.name .. (terminal.exited and " [exited]" or "")
+    lines[i] = " " .. (terminal.icon or "") .. " " .. terminal.name .. (terminal.exited and " [exited]" or "")
     if terminal.id == Terminal.current then
       selected = i
     end

@@ -36,6 +36,7 @@
 ---@field path? terminaut.Command Executable path
 ---@field args? string[] Additional arguments
 ---@field env? terminaut.Environment Environment variables
+---@field icon? string Nerd Font glyph for the profile
 ---@field unsafe? boolean
 
 ---@class terminaut.Key
@@ -56,6 +57,7 @@
 
 ---@class terminaut.CreateOpts
 ---@field name? string Display name
+---@field icon? string Nerd Font glyph displayed in the sidebar
 ---@field cwd? string Working directory
 ---@field env? terminaut.Environment Environment overrides
 ---@field count? integer Distinguishes terminals with the same command and options
@@ -66,6 +68,7 @@
 ---@class terminaut.Terminal
 ---@field id integer
 ---@field name string
+---@field icon? string
 ---@field buf integer
 ---@field job integer
 ---@field exited boolean

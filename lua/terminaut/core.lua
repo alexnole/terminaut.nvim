@@ -156,6 +156,58 @@ local function setup_autoinsert(terminal)
   })
 end
 
+local function shell_executable(shell)
+  if type(shell) == "table" then
+    return shell[1]
+  end
+  if type(shell) ~= "string" then
+    return nil
+  end
+  return shell:match("^%s*['\"]([^'\"]+)['\"]") or shell:match("^%s*(%S+)")
+end
+
+local function git_bash_paths()
+  local git_dirs = {}
+  local git_exe = vim.fn.exepath("git.exe")
+  if git_exe ~= "" then
+    git_dirs[#git_dirs + 1] = vim.fn.fnamemodify(git_exe, ":h:h:h")
+  end
+  for _, key in ipairs({ "ProgramW6432", "ProgramFiles", "ProgramFiles(x86)" }) do
+    if vim.env[key] then
+      git_dirs[#git_dirs + 1] = vim.env[key]
+    end
+  end
+  if vim.env.LOCALAPPDATA then
+    git_dirs[#git_dirs + 1] = vim.env.LOCALAPPDATA .. "\\Program"
+  end
+
+  local paths = {}
+  for _, dir in ipairs(git_dirs) do
+    paths[#paths + 1] = dir .. "\\Git\\bin\\bash.exe"
+    paths[#paths + 1] = dir .. "\\Git\\usr\\bin\\bash.exe"
+    paths[#paths + 1] = dir .. "\\usr\\bin\\bash.exe"
+  end
+  if vim.env.USERPROFILE then
+    paths[#paths + 1] = vim.env.USERPROFILE .. "\\scoop\\apps\\git\\current\\bin\\bash.exe"
+    paths[#paths + 1] = vim.env.USERPROFILE .. "\\scoop\\apps\\git-with-openssh\\current\\bin\\bash.exe"
+  end
+  return paths
+end
+
+local function default_shell_icon(shell)
+  local executable = shell_executable(shell)
+  local name = vim.fn.fnamemodify(executable or "", ":t"):lower():gsub("%.exe$", "")
+  return ({
+    bash = "",
+    fish = "",
+    zsh = "",
+    pwsh = "",
+    powershell = "",
+    tmux = "",
+    cmd = "",
+  })[name]
+end
+
 ---@param terminal terminaut.Terminal
 ---@param previous? integer
 local function rollback(terminal, previous)
@@ -190,6 +242,9 @@ end
 function M.create(cmd, opts)
   local Config = require("terminaut.config")
   opts = vim.deepcopy(opts or {})
+  if cmd == nil and opts.icon == nil then
+    opts.icon = default_shell_icon(Config.opts.shell)
+  end
   local leaving_terminal = vim.api.nvim_get_mode().mode == "t"
   local key = identity(cmd, opts)
   if opts.auto_close == nil then
@@ -202,12 +257,7 @@ function M.create(cmd, opts)
   local name = opts.name
   if name == nil then
     local shell_command = cmd or Config.opts.shell
-    local executable
-    if type(shell_command) == "table" then
-      executable = shell_command[1]
-    else
-      executable = shell_command:match("^%s*(%S+)")
-    end
+    local executable = shell_executable(shell_command)
     name = vim.fn.fnamemodify(executable or "", ":t")
   end
   local valid, err = valid_name(name)
@@ -218,7 +268,15 @@ function M.create(cmd, opts)
   local previous = M.current
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "hide"
-  local terminal = { id = id, name = name, buf = buf, job = 0, exited = false, initializing = true }
+  local terminal = {
+    id = id,
+    name = name,
+    icon = opts.icon,
+    buf = buf,
+    job = 0,
+    exited = false,
+    initializing = true,
+  }
   terminals[id] = terminal
   identities[id] = key
   start_insert_overrides[id] = opts.start_insert
@@ -365,6 +423,9 @@ local function add(profiles, by_name, name, cmd, opts)
     command = { cmd }
   end
   local profile = { name = name, cmd = command }
+  if opts.icon then
+    profile.icon = opts.icon
+  end
   if opts.env then
     profile.env = vim.deepcopy(opts.env)
   end
@@ -396,13 +457,13 @@ local function unix_profiles()
   local profiles, by_name = {}, {}
   local login = require("terminaut.util").is_mac() and { "-l" } or {}
   local candidates = {
-    { name = "bash", path = "bash", args = login },
-    { name = "zsh", path = "zsh", args = login },
-    { name = "fish", path = "fish", args = login },
-    { name = "pwsh", path = "pwsh" },
+    { name = "bash", path = "bash", args = login, icon = "" },
+    { name = "zsh", path = "zsh", args = login, icon = "" },
+    { name = "fish", path = "fish", args = login, icon = "" },
+    { name = "pwsh", path = "pwsh", icon = "" },
   }
   if not vim.env.TMUX or vim.env.TMUX == "" then
-    candidates[#candidates + 1] = { name = "tmux", path = "tmux" }
+    candidates[#candidates + 1] = { name = "tmux", path = "tmux", icon = "" }
   end
   add_path_profiles(profiles, by_name, candidates)
   return profiles
@@ -417,12 +478,12 @@ local function win_profiles()
     return path and vim.fn.filereadable(path) == 1
   end
 
-  local function add_first(name, paths, args)
+  local function add_first(name, paths, args, icon)
     for _, path in ipairs(paths) do
       if exists(path) then
         local cmd = { path }
         vim.list_extend(cmd, args or {})
-        add(profiles, by_name, name, cmd)
+        add(profiles, by_name, name, cmd, { icon = icon })
         return path
       end
     end
@@ -508,36 +569,12 @@ local function win_profiles()
   vim.list_extend(pwsh_paths, preview_paths)
   -- PowerShell is one menu profile: prefer PowerShell 7, then Windows PowerShell.
   pwsh_paths[#pwsh_paths + 1] = sysdir .. "\\WindowsPowerShell\\v1.0\\powershell.exe"
-  add_first("PowerShell", pwsh_paths)
+  add_first("PowerShell", pwsh_paths, nil, "")
 
   -- Find Git Bash from Git on PATH and VS Code's common install locations.
-  local git_dirs = {}
-  local git_exe = vim.fn.exepath("git.exe")
-  if git_exe ~= "" then
-    git_dirs[#git_dirs + 1] = vim.fn.fnamemodify(git_exe, ":h:h:h")
-  end
-  for _, key in ipairs({ "ProgramW6432", "ProgramFiles", "ProgramFiles(x86)" }) do
-    if vim.env[key] then
-      git_dirs[#git_dirs + 1] = vim.env[key]
-    end
-  end
-  if localapp then
-    git_dirs[#git_dirs + 1] = localapp .. "\\Program"
-  end
+  add_first("Git Bash", git_bash_paths(), { "--login", "-i" }, "")
 
-  local bash_paths = {}
-  for _, dir in ipairs(git_dirs) do
-    bash_paths[#bash_paths + 1] = dir .. "\\Git\\bin\\bash.exe"
-    bash_paths[#bash_paths + 1] = dir .. "\\Git\\usr\\bin\\bash.exe"
-    bash_paths[#bash_paths + 1] = dir .. "\\usr\\bin\\bash.exe"
-  end
-  if home then
-    bash_paths[#bash_paths + 1] = home .. "\\scoop\\apps\\git\\current\\bin\\bash.exe"
-    bash_paths[#bash_paths + 1] = home .. "\\scoop\\apps\\git-with-openssh\\current\\bin\\bash.exe"
-  end
-  add_first("Git Bash", bash_paths, { "--login", "-i" })
-
-  add_first("Command Prompt", { sysdir .. "\\cmd.exe", windir .. "\\System32\\cmd.exe" })
+  add_first("Command Prompt", { sysdir .. "\\cmd.exe", windir .. "\\System32\\cmd.exe" }, nil, "")
 
   -- WSL profiles are detected separately by VS Code and exclude Docker's
   -- internal distributions. Keep discovery bounded to avoid delaying the UI.
@@ -557,7 +594,13 @@ local function win_profiles()
       for line in output:gmatch("[^\r\n]+") do
         local distro = vim.trim(line)
         if distro ~= "" and not distro:lower():match("^docker%-desktop") then
-          add(profiles, by_name, distro .. " (WSL)", { wsl, "-d", distro })
+          local icon = ""
+          if distro:lower():find("ubuntu", 1, true) then
+            icon = ""
+          elseif distro:lower():find("debian", 1, true) then
+            icon = ""
+          end
+          add(profiles, by_name, distro .. " (WSL)", { wsl, "-d", distro }, { icon = icon })
         end
       end
     end

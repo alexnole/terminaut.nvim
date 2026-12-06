@@ -88,14 +88,14 @@ describe("terminal panel", function()
     Terminaut.setup({ shell = { "sh" }, auto_insert = false })
   end)
   it("shows a themed winbar only for a single terminal", function()
-    local id = assert(Terminaut.create(nil, { name = "shell" }))
+    local id = assert(Terminaut.create(nil, { name = "shell", icon = "" }))
     local panel = vim.api.nvim_get_current_win()
     local winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, {
       winid = panel,
       use_winbar = true,
       highlights = true,
     })
-    assert.is_truthy(winbar.str:find(" shell  ", 1, true))
+    assert.is_truthy(winbar.str:find(" shell  ", 1, true))
     local title = false
     for _, highlight in ipairs(winbar.highlights) do
       title = title or highlight.group == "Title"
@@ -117,13 +117,36 @@ describe("terminal panel", function()
     assert.are.equal(2, vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(sidebar)))
     for _, line in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(sidebar), 0, -1, false)) do
       assert.is_nil(line:find("▸", 1, true))
-      assert.is_truthy(line:find("  ", 1, true))
     end
+    local sidebar_lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(sidebar), 0, -1, false)
+    assert.is_truthy(sidebar_lines[1]:find("  ", 1, true))
+    assert.is_truthy(sidebar_lines[2]:find("  ", 1, true))
     assert.are.equal("", vim.wo[panel].winbar)
     local current = assert(Terminaut.current())
     assert(Terminaut.close(current))
     assert.is_nil(Support.sidebar())
-    assert.is_truthy(vim.wo[panel].winbar:find("", 1, true))
+    winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, { winid = panel, use_winbar = true })
+    assert.is_truthy(winbar.str:find(" 100% shell  ", 1, true))
+  end)
+
+  it("uses the configured shell's icon or the generic icon", function()
+    if vim.fn.has("win32") == 1 or vim.fn.exepath("bash") == "" then
+      MiniTest.skip("requires a Unix bash executable")
+    end
+    Terminaut.setup({ shell = { "bash" }, auto_insert = false })
+    assert(Terminaut.create())
+    assert.are.equal("", Terminaut.list()[1].icon)
+    local panel = vim.api.nvim_get_current_win()
+    local winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, { winid = panel, use_winbar = true })
+    assert.is_truthy(winbar.str:find(" bash", 1, true))
+
+    Support.cleanup()
+    Terminaut.setup({ shell = { "sh" }, auto_insert = false })
+    assert(Terminaut.create())
+    assert.is_nil(Terminaut.list()[1].icon)
+    panel = vim.api.nvim_get_current_win()
+    winbar = vim.api.nvim_eval_statusline(vim.wo[panel].winbar, { winid = panel, use_winbar = true })
+    assert.is_truthy(winbar.str:find(" sh", 1, true))
   end)
 
   it("creates a terminal from the winbar callback", function()

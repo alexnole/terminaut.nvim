@@ -61,8 +61,8 @@ The plugin ships with sensible defaults. Configure it with `require("terminaut")
 require("terminaut").setup({
   shell = { "zsh", "-l" },
   profiles = {
-    { name = "Fish", cmd = { "fish" } },
-    { name = "Bash login", cmd = { "bash", "-l" } },
+    { name = "Fish", cmd = { "fish" }, icon = "" },
+    { name = "Bash login", cmd = { "bash", "-l" }, icon = "" },
   },
   keys = {
     hide = { "<leader>q", "hide", mode = "n" },
@@ -78,6 +78,9 @@ require("terminaut").setup({
   },
 })
 ```
+
+Each profile may set `icon` to a Nerd Font glyph shown beside its terminal in
+the sidebar. Omit it to use the default terminal icon.
 
 <details>
   <summary>Default Options</summary>
@@ -142,6 +145,8 @@ The profile picker always includes available built-in profiles, followed by entr
 - **Linux**: `bash`, `zsh`, `fish`, `pwsh`, and `tmux` (unless Terminaut is already running inside tmux).
 - **macOS**: the same profiles; `bash`, `zsh`, and `fish` launch as login shells.
 - **Windows**: PowerShell (PowerShell 7 when available, otherwise Windows PowerShell), Git Bash, Command Prompt, and installed WSL distributions. Docker Desktop's internal WSL distributions are omitted.
+
+Default shell profiles show Nerd Font icons in the terminal sidebar. A Nerd Font is required to render these glyphs correctly; custom profiles may set `icon` to choose their own glyph.
 
 ## 🧰 Lua API
 
