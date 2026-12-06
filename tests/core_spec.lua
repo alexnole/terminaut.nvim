@@ -30,6 +30,29 @@ describe("core", function()
     assert.is_true(vim.api.nvim_buf_is_valid(terminals[1].buf))
   end)
 
+  it("restores the selected terminal when toggling the panel", function()
+    local first = assert(Terminaut.create(nil, { name = "first" }))
+    local second = assert(Terminaut.create(nil, { name = "second" }))
+
+    for _, id in ipairs({ first, second }) do
+      assert(Terminaut.select(id))
+      assert.are.equal(id, Terminaut.current())
+      local terminal
+      for _, entry in ipairs(Terminaut.list()) do
+        if entry.id == id then
+          terminal = entry
+          break
+        end
+      end
+      assert(terminal)
+      assert(Terminaut.toggle())
+      assert.are.equal(-1, vim.fn.bufwinid(terminal.buf))
+      assert(Terminaut.toggle())
+      assert.are.equal(id, Terminaut.current())
+      assert.are.equal(terminal.buf, vim.api.nvim_get_current_buf())
+    end
+  end)
+
   it("runs commands with the requested directory and environment", function()
     local result = vim.fn.tempname()
     ---@type terminaut.CreateOpts

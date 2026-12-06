@@ -336,6 +336,10 @@ function M.show()
   return true
 end
 
+function M.is_visible()
+  return valid(panel)
+end
+
 function M.hide()
   focus_generation = focus_generation + 1
   vim.on_key(nil, mouse_click_ns)

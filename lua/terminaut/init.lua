@@ -28,6 +28,16 @@ M.hide = Panel.hide
 ---@return boolean? ok
 ---@return string? err
 function M.toggle(cmd, opts)
+  if cmd == nil and opts == nil then
+    if Panel.is_visible() then
+      return Panel.hide()
+    end
+    if Terminal.current then
+      return Panel.show()
+    end
+    local id, err = Terminal.create()
+    return id and true or nil, err
+  end
   local terminal = Terminal.find(cmd, opts)
   if not terminal then
     local id, err = Terminal.create(cmd, opts)
