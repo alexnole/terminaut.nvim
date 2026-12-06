@@ -27,7 +27,8 @@ Install with your favorite plugin manager. With [lazy.nvim](https://github.com/f
 
 ## 🚀 Usage
 
-Use `:Terminaut` to toggle the terminal panel. You can also run an explicit action:
+Use `:Terminaut` to toggle the terminal panel. It restores the last selected
+terminal when shown again. You can also run an explicit action:
 
 - `:Terminaut new` — create a terminal.
 - `:Terminaut show`, `:Terminaut hide`, `:Terminaut toggle` — control the panel.
@@ -155,3 +156,9 @@ terminaut.select(id)
 ```
 
 The module also provides `show()`, `hide()`, `toggle()`, `focus()`, `rename()`, `close()`, `move()`, `list()`, and `current()`.
+
+With no arguments, `toggle()` hides or shows the panel while preserving the last
+selected terminal. `focus()` focuses that terminal, or hides the panel if it
+already has focus. Both create a terminal if none exists. When called with
+`cmd` and `opts`, `toggle()` and `focus()` find a terminal by its command,
+working directory, environment, and count instead.
