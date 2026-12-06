@@ -196,6 +196,20 @@ end
 
 local function default_shell_icon(shell)
   local executable = shell_executable(shell)
+  if executable and require("terminaut.util").is_windows() then
+    local resolved = executable
+    if not executable:find("[/\\]") then
+      resolved = vim.fn.exepath(executable)
+    end
+    if resolved ~= "" then
+      local normalized = vim.fn.fnamemodify(resolved, ":p"):gsub("\\", "/"):lower()
+      for _, path in ipairs(git_bash_paths()) do
+        if normalized == vim.fn.fnamemodify(path, ":p"):gsub("\\", "/"):lower() then
+          return ""
+        end
+      end
+    end
+  end
   local name = vim.fn.fnamemodify(executable or "", ":t"):lower():gsub("%.exe$", "")
   return ({
     bash = "",
