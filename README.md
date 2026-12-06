@@ -141,7 +141,7 @@ The profile picker always includes available built-in profiles, followed by entr
 
 - **Linux**: `bash`, `zsh`, `fish`, `pwsh`, and `tmux` (unless Terminaut is already running inside tmux).
 - **macOS**: the same profiles; `bash`, `zsh`, and `fish` launch as login shells.
-- **Windows**: PowerShell, Windows PowerShell, Git Bash, Command Prompt, and installed WSL distributions. Docker Desktop's internal WSL distributions are omitted.
+- **Windows**: PowerShell (PowerShell 7 when available, otherwise Windows PowerShell), Git Bash, Command Prompt, and installed WSL distributions. Docker Desktop's internal WSL distributions are omitted.
 
 ## 🧰 Lua API
 

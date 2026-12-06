@@ -506,11 +506,9 @@ local function win_profiles()
     preview_paths[#preview_paths + 1] = home .. "\\scoop\\apps\\pwsh-preview\\current\\pwsh.exe"
   end
   vim.list_extend(pwsh_paths, preview_paths)
+  -- PowerShell is one menu profile: prefer PowerShell 7, then Windows PowerShell.
+  pwsh_paths[#pwsh_paths + 1] = sysdir .. "\\WindowsPowerShell\\v1.0\\powershell.exe"
   add_first("PowerShell", pwsh_paths)
-
-  -- Windows PowerShell is a separate built-in profile.
-  local windows_ps = sysdir .. "\\WindowsPowerShell\\v1.0\\powershell.exe"
-  add_first("Windows PowerShell", { windows_ps })
 
   -- Find Git Bash from Git on PATH and VS Code's common install locations.
   local git_dirs = {}
