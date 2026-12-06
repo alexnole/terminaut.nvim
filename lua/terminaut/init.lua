@@ -54,6 +54,16 @@ end
 ---@return boolean? ok
 ---@return string? err
 function M.focus(cmd, opts)
+  if cmd == nil and opts == nil then
+    if not Terminal.current then
+      local id, err = Terminal.create()
+      return id and true or nil, err
+    end
+    if Panel.is_visible() and vim.api.nvim_get_current_buf() == Terminal.get(Terminal.current).buf then
+      return Panel.hide()
+    end
+    return Terminal.select(Terminal.current)
+  end
   local terminal = Terminal.find(cmd, opts)
   if not terminal then
     local id, err = Terminal.create(cmd, opts)

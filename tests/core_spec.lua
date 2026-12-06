@@ -85,6 +85,27 @@ describe("core", function()
     assert.are.equal(2, #Terminaut.list())
   end)
 
+  it("focuses or hides the last selected terminal when called without arguments", function()
+    local first = assert(Terminaut.create(nil, { name = "first" }))
+    local second = assert(Terminaut.create(nil, { name = "second" }))
+
+    assert(Terminaut.select(first))
+    vim.api.nvim_set_current_win(vim.fn.win_getid(vim.fn.winnr("k")))
+    assert(Terminaut.focus())
+    assert.are.equal(first, Terminaut.current())
+    assert.are.equal(Terminaut.list()[1].buf, vim.api.nvim_get_current_buf())
+
+    assert(Terminaut.focus())
+    assert.are.equal(-1, vim.fn.bufwinid(Terminaut.list()[1].buf))
+    assert.are.equal(first, Terminaut.current())
+
+    assert(Terminaut.select(second))
+    vim.api.nvim_set_current_win(vim.fn.win_getid(vim.fn.winnr("k")))
+    assert(Terminaut.focus())
+    assert.are.equal(second, Terminaut.current())
+    assert.are.equal(Terminaut.list()[2].buf, vim.api.nvim_get_current_buf())
+  end)
+
   it("removes exited processes when auto_close is enabled", function()
     assert(Terminaut.create({ "sh", "-c", "exit 0" }, { auto_close = true }))
     assert.is_true(vim.wait(3000, function()
