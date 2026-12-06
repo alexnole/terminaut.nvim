@@ -400,6 +400,31 @@ describe("terminal panel", function()
     assert.are.equal(panel, vim.api.nvim_get_current_win())
     vim.api.nvim_win_set_buf(editor, editor_buf)
   end)
+
+  it("redraws the terminal panel when focus moves to the editor", function()
+    assert(Terminaut.create())
+    local panel = vim.api.nvim_get_current_win()
+    local redrawn, cursor_refreshed
+    local original_redraw = vim.api.nvim__redraw
+    local original_set_cursor = vim.api.nvim_win_set_cursor
+    rawset(vim.api, "nvim__redraw", function(opts)
+      redrawn = opts.win
+    end)
+    rawset(vim.api, "nvim_win_set_cursor", function(win, cursor)
+      if win == panel then
+        cursor_refreshed = cursor
+      end
+      return original_set_cursor(win, cursor)
+    end)
+    vim.api.nvim_set_current_win(editor)
+    vim.api.nvim_exec_autocmds("WinEnter", { modeline = false })
+    assert.is_true(vim.wait(1000, function()
+      return redrawn == panel and cursor_refreshed ~= nil
+    end))
+    rawset(vim.api, "nvim__redraw", original_redraw)
+    rawset(vim.api, "nvim_win_set_cursor", original_set_cursor)
+    assert.are.equal(editor, vim.api.nvim_get_current_win())
+  end)
 end)
 
 describe("panel keymaps", function()

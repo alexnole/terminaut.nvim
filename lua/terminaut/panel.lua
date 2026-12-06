@@ -320,6 +320,23 @@ watch_windows = function()
     nested = true,
     callback = restore_panel,
   })
+  vim.api.nvim_create_autocmd("WinEnter", {
+    group = group,
+    callback = function()
+      if vim.api.nvim_get_current_win() == panel then
+        return
+      end
+      local watched_panel = panel
+      vim.schedule(function()
+        if not valid(watched_panel) or vim.api.nvim_get_current_win() == watched_panel then
+          return
+        end
+        local cursor = vim.api.nvim_win_get_cursor(watched_panel)
+        vim.api.nvim_win_set_cursor(watched_panel, cursor)
+        pcall(vim.api.nvim__redraw, { win = watched_panel, valid = false, flush = true })
+      end)
+    end,
+  })
 end
 
 function M.show()
