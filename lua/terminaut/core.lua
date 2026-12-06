@@ -13,6 +13,7 @@ local auto_insert_overrides = {}
 local next_id = 0
 local process_name_timer
 local process_name_update_scheduled = false
+local process_name_query_running = false
 ---@type fun(event: terminaut.TerminalEvent)
 local on_change = function(_) end
 local remove
@@ -44,6 +45,47 @@ end
 
 local function update_process_names()
   local Util = require("terminaut.util")
+  if Util.is_mac() then
+    if process_name_query_running then
+      return
+    end
+    local active, by_pid = {}, {}
+    for _, id in ipairs(order) do
+      local terminal = terminals[id]
+      if terminal and terminal.auto_name and not terminal.exited then
+        local ok, pid = pcall(vim.fn.jobpid, terminal.job)
+        if ok and pid and pid > 0 then
+          active[#active + 1] = terminal
+          by_pid[pid] = terminal
+        end
+      end
+    end
+    if #active == 0 then
+      stop_process_name_timer_if_idle()
+      return
+    end
+    process_name_query_running = true
+    Util.macos_foreground_process_names(active, function(names)
+      vim.schedule(function()
+        process_name_query_running = false
+        local changed = false
+        for pid, terminal in pairs(by_pid) do
+          if terminals[terminal.id] == terminal and terminal.auto_name and not terminal.exited then
+            local name = names[pid] or terminal.default_name
+            if name and name ~= terminal.name then
+              terminal.name = name
+              changed = true
+            end
+          end
+        end
+        if changed then
+          refresh()
+        end
+        stop_process_name_timer_if_idle()
+      end)
+    end)
+    return
+  end
   local changed = false
   for _, id in ipairs(order) do
     local terminal = terminals[id]
@@ -62,7 +104,8 @@ local function update_process_names()
 end
 
 local function start_process_name_timer()
-  if not require("terminaut.util").is_linux() then
+  local Util = require("terminaut.util")
+  if not Util.is_linux() and not Util.is_mac() then
     return
   end
   if not process_name_timer then

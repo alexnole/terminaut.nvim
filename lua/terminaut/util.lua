@@ -73,6 +73,55 @@ function M.foreground_process_name(terminal)
   return process ~= "" and process or nil
 end
 
+--- Parse macOS ps output into foreground process names keyed by shell PID.
+---@param output string
+---@param pids integer[]
+---@return table<integer, string>
+function M.parse_macos_processes(output, pids)
+  local processes, foreground_groups, result = {}, {}, {}
+  for line in output:gmatch("[^\n]+") do
+    local pid, tpgid, name = line:match("^%s*(%d+)%s+(%-?%d+)%s+(%S+)%s*$")
+    pid, tpgid = tonumber(pid), tonumber(tpgid)
+    if pid then
+      processes[pid] = name
+      foreground_groups[pid] = tpgid
+    end
+  end
+  for _, pid in ipairs(pids) do
+    local tpgid = foreground_groups[pid]
+    local name = tpgid and processes[tpgid]
+    if name then
+      result[pid] = name:gsub("^%-", "")
+    end
+  end
+  return result
+end
+
+--- Query foreground process names for the given macOS terminal jobs.
+---@param terminals terminaut.Terminal[]
+---@param callback fun(names: table<integer, string>)
+function M.macos_foreground_process_names(terminals, callback)
+  local pids = {}
+  for _, terminal in ipairs(terminals) do
+    local ok, pid = pcall(vim.fn.jobpid, terminal.job)
+    if ok and pid and pid > 0 then
+      pids[#pids + 1] = pid
+    end
+  end
+  if #pids == 0 then
+    callback({})
+    return
+  end
+
+  vim.system({ "ps", "-axo", "pid=,tpgid=,ucomm=" }, { text = true, timeout = 1000 }, function(result)
+    if result.code ~= 0 then
+      callback({})
+      return
+    end
+    callback(M.parse_macos_processes(result.stdout or "", pids))
+  end)
+end
+
 --- Return whether a live terminal has a child process.
 ---@param terminal terminaut.Terminal?
 ---@return boolean

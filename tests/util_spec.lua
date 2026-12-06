@@ -12,4 +12,14 @@ describe("util", function()
   it("reports no child process for a missing terminal", function()
     assert.is_false(Util.has_child_process(nil))
   end)
+
+  it("parses macOS process listings into foreground process names", function()
+    local output = table.concat({
+      "  101  202 zsh",
+      "  202  202 vim",
+      "  303  303 sleep",
+      "  404   -1 launchd",
+    }, "\n")
+    assert.same({ [101] = "vim", [303] = "sleep" }, Util.parse_macos_processes(output, { 101, 303, 404 }))
+  end)
 end)

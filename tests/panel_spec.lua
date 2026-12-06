@@ -149,9 +149,9 @@ describe("terminal panel", function()
     assert.is_truthy(winbar.str:find(" sh", 1, true))
   end)
 
-  it("tracks a Linux foreground process and restores the shell name", function()
-    if vim.fn.has("linux") ~= 1 then
-      MiniTest.skip("foreground process tracking is Linux-only")
+  it("tracks a Unix foreground process and restores the shell name", function()
+    if vim.fn.has("linux") ~= 1 and vim.fn.has("mac") ~= 1 then
+      MiniTest.skip("foreground process tracking requires Linux or macOS")
     end
     Terminaut.setup({ shell = { "sh" }, auto_close = false, auto_insert = false })
     local id = assert(Terminaut.create())
