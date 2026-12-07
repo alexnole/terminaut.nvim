@@ -3,6 +3,7 @@ local Terminaut = require("terminaut")
 local M = {}
 
 local handlers = {}
+local registered = false
 
 function handlers.new(parts)
   if #parts > 0 then
@@ -26,6 +27,18 @@ function handlers.select(parts)
     return nil, "usage: Terminaut select {id}"
   end
   return Terminaut.select(id)
+end
+
+local function open_file()
+  local file = vim.fn.findfile(vim.fn.expand("<cfile>"), "**")
+  if file == "" then
+    vim.notify("No file under cursor", vim.log.levels.WARN, { title = "Terminaut" })
+    return
+  end
+  Terminaut.hide()
+  vim.schedule(function()
+    vim.cmd.edit({ args = { file } })
+  end)
 end
 
 function handlers.rename(parts)
@@ -84,6 +97,9 @@ local function run(args)
 end
 
 function M.setup()
+  if registered then
+    return
+  end
   vim.api.nvim_create_user_command("Terminaut", function(args)
     local ok, err = run(args.args)
     if not ok then
@@ -103,6 +119,10 @@ function M.setup()
     end,
     desc = "Manage terminaut terminals",
   })
+  vim.api.nvim_create_user_command("TerminautOpenFile", open_file, {
+    desc = "Open the file under the terminal cursor",
+  })
+  registered = true
 end
 
 return M

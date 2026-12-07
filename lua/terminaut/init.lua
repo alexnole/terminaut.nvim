@@ -1,26 +1,45 @@
+local version = vim.version()
+if vim.version.cmp(version, { 0, 11, 0 }) < 0 then
+  local detected = ("%d.%d.%d"):format(version.major, version.minor, version.patch)
+  if version.prerelease then
+    detected = detected .. "-" .. version.prerelease
+  end
+  error("terminaut.nvim requires Neovim 0.11.0 or newer (detected " .. detected .. ")", 0)
+end
+
 local M = {}
 
 local Config = require("terminaut.config")
 local Panel = require("terminaut.panel")
-local Terminal = require("terminaut.core")
+local Terminal = require("terminaut.terminals")
 
-Terminal.on_change(function(event)
-  if event == "selected" then
-    Panel.show()
-  else
-    Panel.refresh()
-  end
-end)
+Terminal.on_select(Panel.show)
+Terminal.on_update(Panel.refresh)
 
 ---@param opts? terminaut.Config
+---@return boolean? ok
+---@return string? err
 function M.setup(opts)
-  Config.setup(opts)
+  local ok, err = Config.setup(opts)
+  if not ok then
+    return nil, err
+  end
+  require("terminaut.commands").setup()
+  return true
 end
 
+---@param cmd? terminaut.Command
+---@param opts? terminaut.CreateOpts
+---@return integer? id
+---@return string? err
 M.create = Terminal.create
 
+---@return boolean? ok
+---@return string? err
 M.show = Panel.show
 
+---@return boolean? ok
+---@return string? err
 M.hide = Panel.hide
 
 ---@param cmd? terminaut.Command
@@ -43,10 +62,10 @@ function M.toggle(cmd, opts)
     local id, err = Terminal.create(cmd, opts)
     return id and true or nil, err
   end
-  if vim.fn.bufwinid(terminal.buf) ~= -1 then
+  if Panel.is_visible() and Terminal.current == terminal.id then
     return Panel.hide()
   end
-  return Terminal.select(terminal.id)
+  return terminal:select()
 end
 
 ---@param cmd? terminaut.Command
@@ -59,30 +78,45 @@ function M.focus(cmd, opts)
       local id, err = Terminal.create()
       return id and true or nil, err
     end
-    if Panel.is_visible() and vim.api.nvim_get_current_buf() == Terminal.get(Terminal.current).buf then
+    if Panel.is_focused() then
       return Panel.hide()
     end
-    return Terminal.select(Terminal.current)
+    return Terminal.get(Terminal.current):select()
   end
   local terminal = Terminal.find(cmd, opts)
   if not terminal then
     local id, err = Terminal.create(cmd, opts)
     return id and true or nil, err
   end
-  if vim.api.nvim_get_current_buf() == terminal.buf then
+  if Panel.is_focused() and Terminal.current == terminal.id then
     return Panel.hide()
   end
-  return Terminal.select(terminal.id)
+  return terminal:select()
 end
 
+---@param id integer
+---@return boolean? ok
+---@return string? err
 M.select = Terminal.select
 
+---@param id integer
+---@param name string
+---@return boolean? ok
+---@return string? err
 M.rename = Terminal.rename
 
+---@param id integer
+---@return boolean? ok
+---@return string? err
 M.close = Terminal.close
 
+---@param id integer
+---@param position integer
+---@return boolean? ok
+---@return string? err
 M.move = Terminal.move
 
+---@return terminaut.TerminalInfo[]
 M.list = Terminal.list
 
 ---@return integer?

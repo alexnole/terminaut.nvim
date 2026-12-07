@@ -1,10 +1,21 @@
 ---@module 'luassert'
 
-local Core = require("terminaut.core")
+local Terminals = require("terminaut.terminals")
 local MiniTest = package.loaded["mini.test"]
 local Panel = require("terminaut.panel")
 local Support = require("support")
 local Terminaut = require("terminaut")
+
+local function has_child_process(id)
+  local complete, result = false, nil
+  Terminals.get(id):has_child_process(function(value)
+    complete, result = true, value
+  end)
+  assert.is_true(vim.wait(1500, function()
+    return complete
+  end, 20))
+  return result
+end
 
 local function with_terminal(auto_insert, test, first_override, start_insert, first_start_override)
   if vim.fn.has("win32") == 1 then
@@ -155,32 +166,30 @@ describe("terminal panel", function()
     end
     Terminaut.setup({ shell = { "sh" }, auto_close = false, auto_insert = false })
     local id = assert(Terminaut.create())
-    local terminal = assert(Core.get(id))
+    local terminal = assert(Terminals.get(id))
     local channel = vim.bo[terminal.buf].channel
     assert.are.equal("sh", terminal.name)
 
     assert.is_true(vim.fn.chansend(channel, "sleep 0.5\n") > 0)
     assert.is_true(vim.wait(2000, function()
-      return Core.get(id).name == "sleep"
+      return Terminals.get(id).name == "sleep"
     end, 20))
     assert.is_true(vim.wait(2000, function()
-      return Core.get(id).name == "sh"
+      return Terminals.get(id).name == "sh"
     end, 20))
 
     assert.is_true(vim.fn.chansend(channel, "sleep 0.5 &\n") > 0)
-    assert.is_true(vim.wait(1000, function()
-      return Core.has_child_process(id)
-    end, 20))
-    assert.are.equal("sh", Core.get(id).name)
+    vim.wait(50)
+    assert.is_true(has_child_process(id))
+    assert.are.equal("sh", Terminals.get(id).name)
 
     assert(Terminaut.close(id))
     local fixed_id = assert(Terminaut.create(nil, { name = "Fixed" }))
-    local fixed = assert(Core.get(fixed_id))
+    local fixed = assert(Terminals.get(fixed_id))
     assert.is_true(vim.fn.chansend(vim.bo[fixed.buf].channel, "sleep 0.5\n") > 0)
-    assert.is_true(vim.wait(1000, function()
-      return Core.has_child_process(fixed_id)
-    end, 20))
-    assert.are.equal("Fixed", Core.get(fixed_id).name)
+    vim.wait(50)
+    assert.is_true(has_child_process(fixed_id))
+    assert.are.equal("Fixed", Terminals.get(fixed_id).name)
   end)
 
   it("creates a terminal from the winbar callback", function()
@@ -253,17 +262,17 @@ describe("terminal panel", function()
     assert(Support.mapping(buf, "n", "d"))()
     assert.are.equal(1, #Terminaut.list())
     assert.are.equal(second, Terminaut.list()[1].id)
-    assert.is_nil(Core.get(first))
+    assert.is_nil(Terminals.get(first))
   end)
 
   it("asks before deleting a terminal with a running child process", function()
     local first = assert(Terminaut.create())
     assert(Terminaut.create())
-    local Terminal = require("terminaut.core")
-    local has_child_process = Terminal.has_child_process
+    local Processes = require("terminaut.processes")
+    local original_check = Processes.has_child_process
     local select = vim.ui.select
-    rawset(Terminal, "has_child_process", function(id)
-      return id == first
+    rawset(Processes, "has_child_process", function(terminal, callback)
+      callback(terminal.id == first)
     end)
     local choice
     rawset(vim.ui, "select", function(items, opts, callback)
@@ -283,7 +292,7 @@ describe("terminal panel", function()
       callback("Yes")
     end)
     assert(Support.mapping(buf, "n", "d"))()
-    rawset(Terminal, "has_child_process", has_child_process)
+    rawset(Processes, "has_child_process", original_check)
     rawset(vim.ui, "select", select)
     assert.are.equal(1, #Terminaut.list())
     assert.are_not.equal(first, Terminaut.list()[1].id)
@@ -496,7 +505,7 @@ describe("panel keymaps", function()
       child.lua([[require("terminaut").setup({ auto_insert = false, shell = { "sh" } })]])
       child.cmd("wincmd k")
       child.api.nvim_set_current_win(panel)
-      assert.are_not.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
+      assert.are.equal("t", child.lua_get("vim.api.nvim_get_mode().mode"))
     end)
     child.stop()
     if not ok then

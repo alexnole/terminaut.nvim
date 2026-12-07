@@ -11,7 +11,7 @@ A terminal manager for Neovim. Create terminals in a split, switch between them 
 
 ## 📋 Requirements
 
-- Neovim >= 0.10
+- Neovim >= 0.11.0
 - A [Nerd Font](https://www.nerdfonts.com/) is recommended for terminal icons.
 
 ## 📦 Installation
@@ -86,6 +86,10 @@ require("terminaut").setup({
 })
 ```
 
+`setup()` returns `true` when the configuration is valid. On invalid options it
+returns `nil, error` and leaves the previous configuration unchanged; it does
+not notify. Interactive commands and UI actions display errors to the user.
+
 Each profile may set `icon` to a Nerd Font glyph shown beside its terminal in
 the sidebar. Omit it to use the default terminal icon.
 
@@ -134,6 +138,10 @@ local defaults = {
 - `sidebar.width`: sidebar width in columns.
 - `keys`: named mappings for terminal buffers. Set a mapping to `false` to disable it. Actions are `term_normal`, `hide`, `open_file`, or a callback receiving `{ id, buf }`.
 
+A string command runs through the user's shell; an argument list runs the
+executable directly. Terminaut keeps these forms distinct when matching
+terminal identities.
+
 These options also accept per-terminal overrides:
 
 ```lua
@@ -143,6 +151,9 @@ require("terminaut").create(nil, {
   auto_close = false,
 })
 ```
+
+Per-terminal options are resolved when the terminal is created. Later calls to
+`setup()` affect new terminals, not sessions that are already running.
 
 ### Shell profiles
 
@@ -165,6 +176,8 @@ terminaut.select(id)
 ```
 
 The module also provides `show()`, `hide()`, `toggle()`, `focus()`, `rename()`, `close()`, `move()`, `list()`, and `current()`.
+Lua API operations return their result on success and `nil, error` on failure.
+`list()` returns snapshots; changing a returned table does not change plugin state.
 
 With no arguments, `toggle()` hides or shows the panel while preserving the last
 selected terminal. `focus()` focuses that terminal, or hides the panel if it

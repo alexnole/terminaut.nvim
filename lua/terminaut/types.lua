@@ -5,14 +5,6 @@
 ---@alias terminaut.KeyMode "n"|"t"
 ---@alias terminaut.KeyActionName "term_normal"|"hide"|"open_file"
 ---@alias terminaut.KeyAction terminaut.KeyActionName|fun(ctx:terminaut.KeyContext)
----@alias terminaut.TerminalEvent "changed"|"selected"
-
----@class terminaut.TerminalIdentity
----@field cmd string[]
----@field cwd string
----@field env? terminaut.Environment
----@field count integer
-
 ---@class terminaut.Config
 ---@field height? integer Panel height
 ---@field start_insert? boolean Enter terminal mode when creating a terminal
@@ -37,7 +29,6 @@
 ---@field args? string[] Additional arguments
 ---@field env? terminaut.Environment Environment variables
 ---@field icon? string Nerd Font glyph for the profile
----@field unsafe? boolean
 
 ---@class terminaut.Key
 ---@field [1] string Key sequence
@@ -65,7 +56,7 @@
 ---@field auto_insert? boolean Overrides the global auto_insert option
 ---@field auto_close? boolean Overrides the global auto_close option
 
----@class terminaut.Terminal
+---@class terminaut.TerminalInfo
 ---@field id integer
 ---@field name string
 ---@field default_name? string
@@ -75,4 +66,3 @@
 ---@field job integer
 ---@field exited boolean
 ---@field status? integer
----@field initializing boolean

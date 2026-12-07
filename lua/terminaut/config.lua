@@ -68,10 +68,16 @@ local function validate_key(name, spec, seen)
   local modes = {}
   local configured_modes = spec.mode
   if type(configured_modes) == "table" then
+    if not vim.islist(configured_modes) then
+      return nil, "key mode must be a mode or list of modes: " .. name
+    end
     ---@cast configured_modes terminaut.KeyMode[]
     vim.list_extend(modes, configured_modes)
-  elseif configured_modes == "t" then
-    modes[1] = "t"
+  elseif configured_modes ~= nil then
+    if configured_modes ~= "n" and configured_modes ~= "t" then
+      return nil, "key mode must be n or t: " .. name
+    end
+    modes[1] = configured_modes
   else
     modes[1] = "n"
   end
@@ -121,9 +127,12 @@ end
 
 ---@param opts? terminaut.Config
 function M.setup(opts)
+  if opts ~= nil and type(opts) ~= "table" then
+    return nil, "configuration must be a table"
+  end
   local merged = vim.tbl_deep_extend("force", {}, vim.deepcopy(defaults), opts or {})
   local function invalid(message)
-    vim.notify(message, vim.log.levels.ERROR, { title = "Terminaut" })
+    return nil, message
   end
   local function command_valid(cmd)
     if type(cmd) == "string" then
@@ -132,8 +141,11 @@ function M.setup(opts)
     if type(cmd) ~= "table" or not vim.islist(cmd) or #cmd == 0 then
       return false
     end
-    for _, arg in ipairs(cmd) do
-      if type(arg) ~= "string" or arg == "" then
+    if type(cmd[1]) ~= "string" or not cmd[1]:match("%S") then
+      return false
+    end
+    for index = 2, #cmd do
+      if type(cmd[index]) ~= "string" then
         return false
       end
     end
@@ -146,7 +158,12 @@ function M.setup(opts)
     return invalid("profiles must be a list")
   end
   for _, profile in ipairs(merged.profiles) do
-    if type(profile) ~= "table" or type(profile.name) ~= "string" or not profile.name:match("%S") then
+    if
+      type(profile) ~= "table"
+      or type(profile.name) ~= "string"
+      or not profile.name:match("%S")
+      or profile.name:find("[\r\n]")
+    then
       return invalid("shell profiles require a name")
     end
     if profile.cmd ~= nil and not command_valid(profile.cmd) then
@@ -158,11 +175,28 @@ function M.setup(opts)
     if profile.cmd == nil and profile.path == nil then
       return invalid("shell profiles require a command or path")
     end
-    if profile.args ~= nil and not command_valid(profile.args) then
-      return invalid("shell profile args must be strings")
+    if profile.args ~= nil then
+      if type(profile.args) ~= "table" or not vim.islist(profile.args) then
+        return invalid("shell profile args must be a list of strings")
+      end
+      for _, arg in ipairs(profile.args) do
+        if type(arg) ~= "string" then
+          return invalid("shell profile args must be strings")
+        end
+      end
     end
-    if profile.env ~= nil and type(profile.env) ~= "table" then
-      return invalid("shell profile env must be a table")
+    if profile.env ~= nil then
+      if type(profile.env) ~= "table" then
+        return invalid("shell profile env must be a table")
+      end
+      for key, value in pairs(profile.env) do
+        if type(key) ~= "string" or type(value) ~= "string" then
+          return invalid("shell profile environment keys and values must be strings")
+        end
+      end
+    end
+    if profile.icon ~= nil and type(profile.icon) ~= "string" then
+      return invalid("shell profile icon must be a string")
     end
   end
   if type(merged.height) ~= "number" or merged.height < 1 or merged.height % 1 ~= 0 then
@@ -191,7 +225,7 @@ function M.setup(opts)
     return invalid(err)
   end
   M.opts = merged
-  require("terminaut.commands").setup()
+  return true
 end
 
 return M

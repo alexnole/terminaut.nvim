@@ -4,17 +4,15 @@ local Config = require("terminaut.config")
 local Support = require("support")
 local Terminaut = require("terminaut")
 
-local notify
 local original_notify = vim.notify
 
 describe("config", function()
   before_each(function()
     Support.cleanup()
     rawset(vim, "notify", original_notify)
-    notify = original_notify
   end)
   it("merges user options with defaults", function()
-    assert.is_nil(Terminaut.setup({ height = 8, sidebar = { width = 18 } }))
+    assert.is_true(Terminaut.setup({ height = 8, sidebar = { width = 18 } }))
     assert.are.equal(8, Config.opts.height)
     assert.are.equal(18, Config.opts.sidebar.width)
     assert.are.equal("right", Config.opts.sidebar.position)
@@ -24,17 +22,19 @@ describe("config", function()
   end)
 
   it("keeps the previous configuration when validation fails", function()
-    Terminaut.setup({ height = 8 })
+    assert.is_true(Terminaut.setup({ height = 8 }))
     local previous = Config.opts
-    local saved_notify = vim.notify
-    local message
-    rawset(vim, "notify", function(msg)
-      message = msg
-    end)
-    Terminaut.setup({ height = 0 })
-    rawset(vim, "notify", saved_notify)
+    local ok, message = Terminaut.setup({ height = 0 })
+    assert.is_nil(ok)
     assert.is_truthy(message:match("height"))
     assert.are.equal(previous, Config.opts)
+  end)
+
+  it("allows empty command arguments but requires a nonempty executable", function()
+    assert.is_true(Terminaut.setup({ shell = { "sh", "", "argument" } }))
+    local ok, err = Terminaut.setup({ shell = { "", "argument" } })
+    assert.is_nil(ok)
+    assert.is_truthy(err:match("shell must be a nonempty"))
   end)
 
   it("rejects duplicate and invalid mappings", function()
@@ -45,13 +45,10 @@ describe("config", function()
       { { custom = { "x" } }, "key action must be a function or string" },
       { { custom = { "x", "missing" } }, "unknown key action" },
       { { custom = { "x", "hide", invalid_option = true } }, "invalid key option" },
+      { { custom = { "x", "hide", mode = "invalid" } }, "key mode must be n or t" },
     }) do
-      local message
-      rawset(vim, "notify", function(msg)
-        message = msg
-      end)
-      Config.setup({ keys = case[1] })
-      rawset(vim, "notify", notify)
+      local ok, message = Config.setup({ keys = case[1] })
+      assert.is_nil(ok)
       assert.is_truthy(message:match(case[2]))
       assert.are.equal(previous, Config.opts)
     end
