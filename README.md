@@ -1,116 +1,103 @@
-# 🖥️ `terminaut.nvim`
+# 🖥️ terminaut.nvim
 
-A terminal manager for Neovim. Create terminals in a split, switch between them from a sidebar, and launch detected or custom shell profiles.
+Keep your terminal sessions close, without tying them to a single split.
+Terminaut gives them a persistent home in Neovim, with a panel for switching
+between shells and project commands.
 
 ## ✨ Features
 
-- **Terminal panel**: Keep multiple terminal buffers in a configurable split.
-- **Sidebar**: Browse, select, rename, reorder, and close terminals.
-- **Shell profiles**: Pick from available shells or add custom profiles.
-- **Terminal keymaps**: Configure buffer-local mappings or add custom actions.
+- **Persistent sessions**: hide the panel without stopping terminal jobs.
+- **Terminal sidebar**: select, rename, reorder, and close sessions.
+- **Shell picker**: launch detected shells or add your own profiles.
+- **Terminal keymaps**: use the defaults or add buffer-local actions.
+- **Process-aware names**: show foreground commands where supported.
 
-## 📋 Requirements
+## ⚡ Requirements
 
-- Neovim >= 0.11.0
-- A [Nerd Font](https://www.nerdfonts.com/) is recommended for terminal icons.
+- Neovim >= **0.11.0**
+- A [Nerd Font](https://www.nerdfonts.com/) is recommended for icons.
 
 ## 📦 Installation
 
-Install with your favorite plugin manager. With [lazy.nvim](https://github.com/folke/lazy.nvim):
+Add Terminaut to your [lazy.nvim](https://github.com/folke/lazy.nvim) plugins:
 
 ```lua
 {
   "alexnole/terminaut.nvim",
+  ---@type terminaut.Config
   opts = {},
+  keys = {
+    {
+      "<leader>tt",
+      function() require("terminaut").toggle() end,
+      desc = "Toggle terminal panel",
+    },
+    {
+      "<leader>tn",
+      function() require("terminaut").create() end,
+      desc = "New terminal",
+    },
+  },
 }
 ```
 
 ## 🚀 Usage
 
-Use `:Terminaut` to toggle the terminal panel. It restores the last selected
-terminal when shown again. You can also run an explicit action:
+Run `:Terminaut` to open or hide the panel. Terminals keep running while hidden;
+the last selected session is shown when you open it again.
 
-- `:Terminaut new` — create a terminal.
-- `:Terminaut show`, `:Terminaut hide`, `:Terminaut toggle` — control the panel.
-- `:Terminaut select {id}` — select a terminal by ID.
-- `:Terminaut rename [id] {name}` — rename a terminal.
-- `:Terminaut close [id]` — close a terminal.
-- `:Terminaut move {position}` or `:Terminaut move {id} {position}` — reorder terminals.
+With a single terminal, left-click `+` in the winbar to create another terminal
+with the configured shell, or right-click it to pick a shell profile. With
+several terminals, select one from the sidebar using `<CR>` or a double-click.
 
-When one terminal is open, click `+` in its winbar to create a terminal with
-`shell`; right-click to choose a profile. In the sidebar, click a row to focus
-it, then double-click or press `<CR>` to select it.
+### Commands
 
-Terminals created without an explicit `name` follow the foreground process on
-Linux and macOS, then return to the shell name. On Windows, the name is
-estimated from the process tree and may reflect a background process. Explicit
-names are unchanged.
+| Command | Action |
+| --- | --- |
+| `:Terminaut` | Toggle the panel. |
+| `:Terminaut new` | Create a terminal with the configured shell. |
+| `:Terminaut show`, `hide`, `toggle` | Control the panel. |
+| `:Terminaut select {id}` | Select a terminal by ID. |
+| `:Terminaut rename [id] {name}` | Rename a terminal; defaults to the current one. |
+| `:Terminaut close [id]` | Close a terminal; defaults to the current one. |
+| `:Terminaut move {position}` | Move the current terminal in the list. |
+| `:Terminaut move {id} {position}` | Move a terminal in the list. |
+| `:TerminautOpenFile` | Open the file under the cursor. |
 
-Default terminal mappings:
+### Default keymaps
 
-- `<Esc>` twice: leave terminal mode.
-- `q`: hide the terminal panel.
-- `gf`: open the file under the cursor.
+| Mode | Key | Action |
+| --- | --- | --- |
+| Terminal | `<Esc>` twice | Leave terminal mode. |
+| Normal | `q` | Hide the panel. |
+| Normal | `gf` | Open the file under the cursor. |
 
-Sidebar mappings:
-
-- `a`: create a terminal with `shell`.
-- `A`: choose a shell profile.
-- `r`: rename the selected terminal.
-- `d`: close the selected terminal.
-- `<CR>`: select the terminal under the cursor.
+The sidebar also has `a` (new terminal), `A` (pick a shell), `r` (rename),
+`d` (close), and `<CR>` (select). Closing asks for confirmation if a child
+process is running or cannot be checked.
 
 ## ⚙️ Configuration
 
-Configure the plugin with `require("terminaut").setup({ ... })`:
-
-```lua
-require("terminaut").setup({
-  shell = { "zsh", "-l" },
-  profiles = {
-    { name = "Fish", cmd = { "fish" }, icon = "" },
-    { name = "Bash login", cmd = { "bash", "-l" }, icon = "" },
-  },
-  keys = {
-    hide = { "<leader>q", "hide", mode = "n" },
-    open_file = false,
-    custom = {
-      "<F7>",
-      function(ctx)
-        print(("Terminal %d"):format(ctx.id))
-      end,
-      mode = "n",
-      desc = "Show terminal ID",
-    },
-  },
-})
-```
-
-`setup()` returns `true` when the configuration is valid. On invalid options it
-returns `nil, error` and leaves the previous configuration unchanged; it does
-not notify. Interactive commands and UI actions display errors to the user.
-
-Each profile may set `icon` to a Nerd Font glyph shown beside its terminal in
-the sidebar. Omit it to use the default terminal icon.
+Call `require("terminaut").setup(opts)` during startup to apply options and
+register commands.
 
 <details>
-  <summary>Default Options</summary>
+<summary>Default Settings</summary>
 
 ```lua
----@class terminaut.Config
+---@type terminaut.ConfigResolved
 local defaults = {
-  height = 15, -- height of the terminal panel
-  start_insert = true, -- enter terminal mode when creating a terminal
-  auto_insert = true, -- enter terminal mode when focusing an existing terminal
-  auto_close = true, -- close the terminal when its process exits
+  height = 15,
+  start_insert = true,
+  auto_insert = true,
+  auto_close = true,
+  shell = vim.o.shell,
+  profiles = {},
   sidebar = {
-    position = "right", -- "left" or "right"
+    position = "right",
     width = 24,
   },
-  shell = vim.o.shell, -- command used for new terminals
-  profiles = {}, -- custom profiles added to detected profiles
   keys = {
-    -- Mapping values are { key, action, ...keymap_opts }.
     term_normal = {
       "<Esc>",
       "term_normal",
@@ -124,63 +111,186 @@ local defaults = {
 }
 ```
 
+`setup()` deep-merges user options with these defaults. It returns `true` on
+success or `nil, error` when validation fails; invalid options leave the
+previous configuration unchanged.
+
 </details>
 
-### Configuration options
+<details>
+<summary>Custom Keymaps</summary>
 
-- `shell`: command used for new terminals. Accepts a string or an argument list; defaults to `vim.o.shell`.
-- `profiles`: custom profiles appended to detected profiles. A profile uses `cmd`, or `path` with optional `args` and `env`. A custom profile with the same name replaces the detected profile.
-- `height`: terminal panel height.
-- `start_insert`: enter terminal mode when creating a terminal.
-- `auto_insert`: enter terminal mode when focusing an existing terminal.
-- `auto_close`: close a terminal when its process exits.
-- `sidebar.position`: place the sidebar on the `"left"` or `"right"`.
-- `sidebar.width`: sidebar width in columns.
-- `keys`: named mappings for terminal buffers. Set a mapping to `false` to disable it. Actions are `term_normal`, `hide`, `open_file`, or a callback receiving `{ id, buf }`.
+Each `keys` entry is `{ lhs, action, ...keymap_opts }`. Modes are `"n"`, `"t"`,
+or a list of those; the default is `"n"`. Mappings are silent unless
+`silent = false`. Set a default mapping to `false` to disable it.
 
-A string command runs through the user's shell; an argument list runs the
-executable directly. Terminaut keeps these forms distinct when matching
-terminal identities.
-
-These options also accept per-terminal overrides:
+Actions are `"term_normal"`, `"hide"`, `"open_file"`, or a callback receiving
+`{ id, buf }`. Supported keymap options are `mode`, `desc`, `expr`, `silent`,
+`nowait`, `remap`, and `replace_keycodes`.
 
 ```lua
-require("terminaut").create(nil, {
-  start_insert = false,
-  auto_insert = true,
-  auto_close = false,
+require("terminaut").setup({
+  keys = {
+    hide = { "<leader>q", "hide", mode = "n" },
+    open_file = false,
+    info = {
+      "<F7>",
+      function(ctx)
+        print(("Terminal %d uses buffer %d"):format(ctx.id, ctx.buf))
+      end,
+      mode = "n",
+      desc = "Show terminal info",
+    },
+  },
 })
 ```
 
-Per-terminal options are resolved when the terminal is created. Later calls to
-`setup()` affect new terminals, not sessions that are already running.
+</details>
 
-### Shell profiles
+<details>
+<summary>Shell Profiles</summary>
 
-The profile picker always includes available built-in profiles, followed by entries in `profiles`:
+The picker combines available built-in shells with configured profiles.
+Unavailable built-in executables are skipped; a profile with the same name
+replaces the existing entry.
 
-- **Linux**: `bash`, `zsh`, `fish`, `pwsh`, and `tmux` (unless Terminaut is already running inside tmux).
-- **macOS**: the same profiles; `bash`, `zsh`, and `fish` launch as login shells.
-- **Windows**: PowerShell (PowerShell 7 when available, otherwise Windows PowerShell), Git Bash, Command Prompt, and installed WSL distributions. Docker Desktop's internal WSL distributions are omitted.
+| Platform | Detected profiles |
+| --- | --- |
+| Linux | `bash`, `zsh`, `fish`, `pwsh`, and `tmux` (unless already inside tmux). |
+| macOS | The same shells; `bash`, `zsh`, and `fish` start as login shells. |
+| Windows | PowerShell 7 when available, otherwise Windows PowerShell; Git Bash, Command Prompt, and installed WSL distributions. Docker Desktop's internal WSL distributions are excluded. |
 
-## 🧰 Lua API
+Custom profiles accept `cmd` or `path`, with optional `args`, `env`, and
+`icon`. Arguments are appended to the command.
+
+```lua
+require("terminaut").setup({
+  profiles = {
+    {
+      name = "Project Fish",
+      path = "/usr/bin/fish",
+      args = { "--login" },
+      env = { PROJECT_ENV = "development" },
+      icon = "",
+    },
+  },
+})
+```
+
+Process names follow the foreground process on Linux and macOS. On Windows
+they are inferred from the process tree and may reflect a background process.
+Detection depends on available operating-system facilities and installed
+shells.
+
+</details>
+
+<details>
+<summary>Per-terminal Options</summary>
+
+`create()`, `toggle()`, and `focus()` accept `terminaut.CreateOpts`. The
+`start_insert`, `auto_insert`, and `auto_close` options override their global
+settings for the new terminal. Options are captured at creation; later
+`setup()` calls affect new terminals only.
+
+```lua
+---@type terminaut.CreateOpts
+local opts = {
+  name = "Project",
+  icon = "",
+  cwd = vim.fn.getcwd(),
+  env = { PROJECT_ENV = "development" },
+  count = 2,
+  start_insert = false,
+  auto_insert = true,
+  auto_close = false,
+}
+```
+
+`count` must be a positive integer and defaults to `vim.v.count1`. `env` is a
+map of string variable names to string values.
+
+</details>
+
+## 📚 Lua API
+
+### Quick start
+
+Focus the project shell, creating it if no matching session exists:
 
 ```lua
 local terminaut = require("terminaut")
 
-local id = terminaut.create({ "bash", "-l" }, {
-  name = "Project shell",
-  cwd = vim.fn.getcwd(),
-})
-terminaut.select(id)
+local ok, err = terminaut.focus(nil, { cwd = vim.fn.getcwd() })
+if not ok then
+  vim.notify(err, vim.log.levels.ERROR)
+end
 ```
 
-The module also provides `show()`, `hide()`, `toggle()`, `focus()`, `rename()`, `close()`, `move()`, `list()`, and `current()`.
-Lua API operations return their result on success and `nil, error` on failure.
-`list()` returns snapshots; changing a returned table does not change plugin state.
+<details>
+<summary>API Reference</summary>
 
-With no arguments, `toggle()` hides or shows the panel while preserving the last
-selected terminal. `focus()` focuses that terminal, or hides the panel if it
-already has focus. Both create a terminal if none exists. When called with
-`cmd` and `opts`, `toggle()` and `focus()` find a terminal by its command,
-working directory, environment, and count instead.
+```lua
+local terminaut = require("terminaut")
+```
+
+| Signature | Return |
+| --- | --- |
+| `setup(opts?)` | `opts: terminaut.Config`; `true` or `nil, error` |
+| `create(cmd?, opts?)` | `cmd: terminaut.Command`, `opts: terminaut.CreateOpts`; `id` or `nil, error` |
+| `show()` / `hide()` | `true` or `nil, error` |
+| `toggle(cmd?, opts?)` / `focus(cmd?, opts?)` | `cmd: terminaut.Command`, `opts: terminaut.CreateOpts`; `true` or `nil, error` |
+| `select(id)` / `close(id)` | `id: integer`; `true` or `nil, error` |
+| `rename(id, name)` | `id: integer`, `name: string`; `true` or `nil, error` |
+| `move(id, position)` | `id: integer`, `position: integer`; `true` or `nil, error` |
+| `list()` | `terminaut.TerminalInfo[]` snapshots |
+| `current()` | `id?` |
+
+`create()` always starts a new terminal. `toggle()` and `focus()` reuse an
+existing terminal when command, normalized working directory, environment, and
+count match. A command string runs through the user's shell; an argument list
+runs directly. Those forms have distinct identities. Name, icon, and
+insert/close options do not affect identity.
+
+Without arguments, `toggle()` hides a visible panel or shows it again, creating
+a terminal if needed. With arguments, it hides the panel if the matching
+terminal is already selected and the panel is visible. `focus()` focuses the
+current terminal (creating one if needed), and hides it only if it already has
+focus. With arguments, it focuses the matching or newly created terminal.
+
+`list()` returns snapshots; editing them does not change Terminaut's state.
+Each item has this shape:
+
+```lua
+---@class terminaut.TerminalInfo
+---@field id integer
+---@field name string
+---@field default_name? string
+---@field auto_name? boolean
+---@field icon? string
+---@field buf integer
+---@field job integer
+---@field exited boolean
+---@field status? integer
+```
+
+Operations return `nil, error` on failure rather than notifying. Interactive
+commands and UI actions display errors to the user.
+
+**Create a named session and handle errors:**
+
+```lua
+local terminaut = require("terminaut")
+
+local id, err = terminaut.create({ "bash", "-l" }, {
+  name = "Project",
+  cwd = vim.fn.getcwd(),
+  auto_close = false,
+})
+
+if not id then
+  vim.notify(err, vim.log.levels.ERROR)
+  return
+end
+```
+
+</details>
