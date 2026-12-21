@@ -145,6 +145,7 @@ describe("terminal panel", function()
       auto_insert = false,
       layout = "float",
       float = { width = 0.6, height = 0.5, border = "double" },
+      sidebar = { position = "left" },
     })
     assert(Terminaut.create())
     local panel = vim.api.nvim_get_current_win()
@@ -166,6 +167,34 @@ describe("terminal panel", function()
     assert.are.equal("FloatBorder", sidebar_config.border[4][2])
     assert.is_true(sidebar_config.zindex > panel_config.zindex)
     assert(Terminaut.hide())
+  end)
+  it("positions a floating sidebar on the right and navigates toward it", function()
+    Terminaut.setup({
+      shell = { "sh" },
+      auto_insert = false,
+      layout = "float",
+      float = { border = "double" },
+      sidebar = { position = "right" },
+      keys = {
+        nav_h = { "<C-h>", "nav_h", mode = { "n", "t" }, expr = true },
+        nav_l = { "<C-l>", "nav_l", mode = { "n", "t" }, expr = true },
+      },
+    })
+    assert(Terminaut.create())
+    assert(Terminaut.create())
+    local panel = vim.api.nvim_get_current_win()
+    local sidebar = assert(Support.sidebar())
+    local panel_config = vim.api.nvim_win_get_config(panel)
+    local sidebar_config = vim.api.nvim_win_get_config(sidebar)
+    assert.is_true(panel_config.col < sidebar_config.col)
+    assert.are.equal(sidebar_config.col, panel_config.col + panel_config.width + 1)
+    assert.are.equal("╦", panel_config.border[3])
+    assert.are.equal("╩", panel_config.border[5])
+    assert.are.equal(" ", sidebar_config.border[8])
+    assert.is_true(require("terminaut.panel").navigate("l"))
+    assert.are.equal(sidebar, vim.api.nvim_get_current_win())
+    assert.is_true(require("terminaut.panel").navigate("h"))
+    assert.are.equal(panel, vim.api.nvim_get_current_win())
   end)
 
   it("uses the configured shell's icon or the generic icon", function()

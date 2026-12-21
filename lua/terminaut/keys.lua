@@ -26,6 +26,14 @@ end
 for direction in ("hjkl"):gmatch(".") do
   local dir = direction
   Actions["nav_" .. direction] = function()
+    if (dir == "h" or dir == "l") and vim.api.nvim_get_mode().mode:sub(1, 1) == "n" then
+      vim.schedule(function()
+        if not require("terminaut.panel").navigate(dir) then
+          vim.cmd.wincmd(dir)
+        end
+      end)
+      return ""
+    end
     if vim.api.nvim_win_get_config(0).relative ~= "" then
       return "<C-" .. dir .. ">"
     end

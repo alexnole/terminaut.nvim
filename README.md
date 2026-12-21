@@ -122,7 +122,8 @@ Set `layout = "float"` to show the terminal in a centered floating window.
 cell size of `1` or greater. The window resizes with the editor and is bounded
 by the available screen size. `float.border` accepts `"none"`, `"single"`,
 `"double"`, `"rounded"`, `"solid"`, or `"shadow"`. When multiple terminals are
-open, the sidebar appears to the left; it remains hidden for a single terminal.
+open, the sidebar follows `sidebar.position` in both layouts; it remains hidden
+for a single terminal.
 
 `setup()` deep-merges user options with these defaults. It returns `true` on
 success or `nil, error` when validation fails; invalid options leave the
@@ -147,8 +148,10 @@ or a list of those; the default is `"n"`. Mappings are silent unless
 Actions are `"term_normal"`, `"hide"`, `"open_file"`, `"nav_h"`, `"nav_j"`,
 `"nav_k"`, `"nav_l"`, or a callback receiving `{ id, buf }`. The `nav_*`
 actions pass the key through in a floating window and switch Neovim windows in
-a split. They are available but not mapped by default. Supported keymap options
-are `mode`, `desc`, `expr`, `silent`,
+a split. In normal mode, `nav_h`/`nav_l` navigate between the terminal and
+sidebar according to `sidebar.position`. They are available but not mapped by
+default. Supported keymap options are `mode`,
+`desc`, `expr`, `silent`,
 `nowait`, `remap`, and `replace_keycodes`.
 
 ```lua

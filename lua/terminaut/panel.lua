@@ -24,7 +24,7 @@ local function float_size(value, available)
   return math.max(1, math.min(size, available))
 end
 
-local function float_borders()
+local function float_borders(sidebar_position)
   local shapes = {
     none = { "", "", "", "", "", "", "", "" },
     single = { "┌", "─", "┐", "│", "┘", "─", "└", "│" },
@@ -43,10 +43,17 @@ local function float_borders()
   end
 
   -- Draw one split-like separator and keep the rounded frame only on the outside.
-  sidebar_border[3], sidebar_border[5] = junction_top, junction_bottom
-  sidebar_border[4] = { sidebar_border[4], "FloatBorder" }
-  panel_border[1], panel_border[7] = "─", "─"
-  panel_border[8] = " "
+  if sidebar_position == "right" then
+    panel_border[3], panel_border[5] = junction_top, junction_bottom
+    panel_border[4] = { panel_border[4], "FloatBorder" }
+    sidebar_border[1], sidebar_border[7] = "─", "─"
+    sidebar_border[8] = " "
+  else
+    sidebar_border[3], sidebar_border[5] = junction_top, junction_bottom
+    sidebar_border[4] = { sidebar_border[4], "FloatBorder" }
+    panel_border[1], panel_border[7] = "─", "─"
+    panel_border[8] = " "
+  end
   return sidebar_border, panel_border
 end
 
@@ -64,14 +71,17 @@ local function position_floats()
   local terminal_width = math.max(1, total_width - sidebar_width - separator)
   local col = math.max(0, math.floor((columns - total_width) / 2))
   local row = math.max(0, math.floor((lines - height) / 2))
-  local sidebar_border, panel_border = float_borders()
+  local sidebar_position = Config.opts.sidebar.position
+  local panel_col = sidebar_position == "left" and col + sidebar_width + separator or col
+  local sidebar_col = sidebar_position == "left" and col or col + total_width - sidebar_width
+  local sidebar_border, panel_border = float_borders(sidebar_position)
   pcall(vim.api.nvim_win_set_config, panel, {
-    relative = "editor", row = row, col = col + sidebar_width + separator, width = terminal_width, height = height,
+    relative = "editor", row = row, col = panel_col, width = terminal_width, height = height,
     style = "minimal", border = has_sidebar and panel_border or Config.opts.float.border, zindex = 50,
   })
   if valid(sidebar) then
     pcall(vim.api.nvim_win_set_config, sidebar, {
-      relative = "editor", row = row, col = col, width = sidebar_width, height = height,
+      relative = "editor", row = row, col = sidebar_col, width = sidebar_width, height = height,
       style = "minimal", border = sidebar_border, zindex = 51,
     })
   end
@@ -207,6 +217,20 @@ local function setup_sidebar_keys(buf, win, select_sidebar_line)
     vim.api.nvim_win_set_cursor(win, { mouse.line, 0 })
     select_sidebar_line(true)
   end, { buffer = buf, silent = true, desc = "Open terminal" })
+  for _, direction in ipairs({ "h", "l" }) do
+    local dir = direction
+    local mapping = Config.opts.keys["nav_" .. dir]
+    local mode = mapping and mapping.mode
+    if mapping and (mode == nil or mode == "n" or (type(mode) == "table" and vim.tbl_contains(mode, "n"))) then
+      vim.keymap.set("n", mapping[1], function()
+        vim.schedule(function()
+          if not M.navigate(dir) then
+            vim.cmd.wincmd(dir)
+          end
+        end)
+      end, { buffer = buf, silent = true, desc = dir == "h" and "Focus terminal sidebar" or "Focus terminal" })
+    end
+  end
 end
 
 local function select_line(mouse)
@@ -531,6 +555,20 @@ end
 
 function M.is_focused()
   return valid(panel) and vim.api.nvim_get_current_win() == panel
+end
+
+function M.navigate(direction)
+  local current = vim.api.nvim_get_current_win()
+  local side = Config.opts.sidebar.position
+  if current == panel and valid(sidebar) and direction == (side == "left" and "h" or "l") then
+    vim.api.nvim_set_current_win(sidebar)
+    return true
+  end
+  if current == sidebar and valid(panel) and direction == (side == "left" and "l" or "h") then
+    vim.api.nvim_set_current_win(panel)
+    return true
+  end
+  return false
 end
 
 function M.set_layout(layout)
