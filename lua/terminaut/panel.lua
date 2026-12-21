@@ -46,8 +46,8 @@ local function float_borders(sidebar_position)
   if sidebar_position == "right" then
     panel_border[3], panel_border[5] = junction_top, junction_bottom
     panel_border[4] = { panel_border[4], "FloatBorder" }
-    sidebar_border[1], sidebar_border[7] = "─", "─"
-    sidebar_border[8] = " "
+    sidebar_border[1], sidebar_border[7] = junction_top, junction_bottom
+    sidebar_border[8] = { sidebar_border[8], "FloatBorder" }
   else
     sidebar_border[3], sidebar_border[5] = junction_top, junction_bottom
     sidebar_border[4] = { sidebar_border[4], "FloatBorder" }
