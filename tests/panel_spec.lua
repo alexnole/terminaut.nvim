@@ -210,7 +210,9 @@ describe("terminal panel", function()
     assert.is_true(Terminaut.set_sidebar_position("left"))
     assert.are.equal("left", require("terminaut.config").opts.sidebar.position)
     local sidebar = assert(Support.sidebar())
-    assert.is_true(vim.api.nvim_win_get_config(sidebar).col < vim.api.nvim_win_get_config(vim.api.nvim_get_current_win()).col)
+    assert.is_true(
+      vim.api.nvim_win_get_config(sidebar).col < vim.api.nvim_win_get_config(vim.api.nvim_get_current_win()).col
+    )
     assert.is_true(Terminaut.cycle_sidebar_position())
     assert.are.equal("right", require("terminaut.config").opts.sidebar.position)
     assert.is_nil(Terminaut.set_sidebar_position("top"))

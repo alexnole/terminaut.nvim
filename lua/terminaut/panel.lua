@@ -77,13 +77,25 @@ local function position_floats()
   local sidebar_col = sidebar_position == "left" and col or col + total_width - sidebar_width
   local sidebar_border, panel_border = float_borders(sidebar_position)
   pcall(vim.api.nvim_win_set_config, panel, {
-    relative = "editor", row = row, col = panel_col, width = terminal_width, height = height,
-    style = "minimal", border = has_sidebar and panel_border or Config.opts.float.border, zindex = float_zindex,
+    relative = "editor",
+    row = row,
+    col = panel_col,
+    width = terminal_width,
+    height = height,
+    style = "minimal",
+    border = has_sidebar and panel_border or Config.opts.float.border,
+    zindex = float_zindex,
   })
   if valid(sidebar) then
     pcall(vim.api.nvim_win_set_config, sidebar, {
-      relative = "editor", row = row, col = sidebar_col, width = sidebar_width, height = height,
-      style = "minimal", border = sidebar_border, zindex = float_zindex,
+      relative = "editor",
+      row = row,
+      col = sidebar_col,
+      width = sidebar_width,
+      height = height,
+      style = "minimal",
+      border = sidebar_border,
+      zindex = float_zindex,
     })
   end
 end
@@ -361,10 +373,14 @@ local function create_panel()
   editor = vim.api.nvim_get_current_win()
   if Config.opts.layout == "float" then
     panel = vim.api.nvim_open_win(Terminal.get(Terminal.current).buf, true, {
-      relative = "editor", row = 0, col = 0,
+      relative = "editor",
+      row = 0,
+      col = 0,
       width = float_size(Config.opts.float.width, math.max(1, vim.o.columns - 4)),
       height = float_size(Config.opts.float.height, math.max(1, vim.o.lines - vim.o.cmdheight - 4)),
-      style = "minimal", border = Config.opts.float.border, zindex = float_zindex,
+      style = "minimal",
+      border = Config.opts.float.border,
+      zindex = float_zindex,
     })
     position_floats()
   else
@@ -454,9 +470,14 @@ create_sidebar = function()
   vim.bo[sidebar_buf].filetype = "terminaut"
   if Config.opts.layout == "float" then
     sidebar = vim.api.nvim_open_win(sidebar_buf, false, {
-      relative = "editor", row = 0, col = 0, width = Config.opts.sidebar.width,
+      relative = "editor",
+      row = 0,
+      col = 0,
+      width = Config.opts.sidebar.width,
       height = float_size(Config.opts.float.height, math.max(1, vim.o.lines - vim.o.cmdheight - 4)),
-      style = "minimal", border = Config.opts.float.border, zindex = float_zindex,
+      style = "minimal",
+      border = Config.opts.float.border,
+      zindex = float_zindex,
     })
     position_floats()
   else
