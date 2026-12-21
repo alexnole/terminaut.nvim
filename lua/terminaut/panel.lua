@@ -24,6 +24,32 @@ local function float_size(value, available)
   return math.max(1, math.min(size, available))
 end
 
+local function float_borders()
+  local shapes = {
+    none = { "", "", "", "", "", "", "", "" },
+    single = { "┌", "─", "┐", "│", "┘", "─", "└", "│" },
+    double = { "╔", "═", "╗", "║", "╝", "═", "╚", "║" },
+    rounded = { "╭", "─", "╮", "│", "╯", "─", "╰", "│" },
+    solid = { "┌", "─", "┐", "│", "┘", "─", "└", "│" },
+    shadow = { "╭", "─", "╮", "│", "╯", "─", "╰", "│" },
+  }
+  local sidebar_border = vim.deepcopy(shapes[Config.opts.float.border])
+  local panel_border = vim.deepcopy(sidebar_border)
+  local junction_top, junction_bottom = "┬", "┴"
+  if Config.opts.float.border == "double" then
+    junction_top, junction_bottom = "╦", "╩"
+  elseif Config.opts.float.border == "none" then
+    junction_top, junction_bottom = "", ""
+  end
+
+  -- Draw one split-like separator and keep the rounded frame only on the outside.
+  sidebar_border[3], sidebar_border[5] = junction_top, junction_bottom
+  sidebar_border[4] = { sidebar_border[4], "FloatBorder" }
+  panel_border[1], panel_border[7] = "─", "─"
+  panel_border[8] = " "
+  return sidebar_border, panel_border
+end
+
 local function position_floats()
   if Config.opts.layout ~= "float" or not valid(panel) then
     return
@@ -33,18 +59,20 @@ local function position_floats()
   local height = float_size(Config.opts.float.height, available_height)
   local total_width = float_size(Config.opts.float.width, available_width)
   local sidebar_width = valid(sidebar) and math.min(Config.opts.sidebar.width, math.max(1, total_width - 1)) or 0
-  local separator = sidebar_width > 0 and 1 or 0
+  local has_sidebar = sidebar_width > 0
+  local separator = has_sidebar and 1 or 0
   local terminal_width = math.max(1, total_width - sidebar_width - separator)
   local col = math.max(0, math.floor((columns - total_width) / 2))
   local row = math.max(0, math.floor((lines - height) / 2))
+  local sidebar_border, panel_border = float_borders()
   pcall(vim.api.nvim_win_set_config, panel, {
     relative = "editor", row = row, col = col + sidebar_width + separator, width = terminal_width, height = height,
-    style = "minimal", border = Config.opts.float.border, zindex = 50,
+    style = "minimal", border = has_sidebar and panel_border or Config.opts.float.border, zindex = 50,
   })
   if valid(sidebar) then
     pcall(vim.api.nvim_win_set_config, sidebar, {
       relative = "editor", row = row, col = col, width = sidebar_width, height = height,
-      style = "minimal", border = Config.opts.float.border, zindex = 51,
+      style = "minimal", border = sidebar_border, zindex = 51,
     })
   end
 end
