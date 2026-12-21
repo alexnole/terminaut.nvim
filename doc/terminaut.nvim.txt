@@ -1,5 +1,5 @@
 *terminaut.nvim.txt*                                       terminaut.nvim docs
-                                   For Neovim    Last change: 2026 December 07
+                                   For Neovim    Last change: 2026 December 21
 
 ==============================================================================
 Table of Contents                           *terminaut.nvim-table-of-contents*
@@ -121,6 +121,12 @@ Default Settings ~
     ---@type terminaut.ConfigResolved
     local defaults = {
       height = 15,
+      layout = "horizontal",
+      float = {
+        width = 0.8,
+        height = 0.8,
+        border = "rounded",
+      },
       start_insert = true,
       auto_insert = true,
       auto_close = true,
@@ -144,9 +150,31 @@ Default Settings ~
     }
 <
 
+Set `layout = "float"` to show the terminal in a centered floating window.
+`float.width` and `float.height` accept a proportion below `1` or an absolute
+cell size of `1` or greater. The window resizes with the editor and is bounded
+by the available screen size. `float.border` accepts `"none"`, `"single"`,
+`"double"`, `"rounded"`, `"solid"`, or `"shadow"`. When multiple terminals are
+open, the sidebar follows `sidebar.position` in both layouts; it remains hidden
+for a single terminal.
+
 `setup()` deep-merges user options with these defaults. It returns `true` on
 success or `nil, error` when validation fails; invalid options leave the
 previous configuration unchanged.
+
+Change the layout during a session with
+`require("terminaut").set_layout("float")` or `set_layout("horizontal")`.
+`require("terminaut").cycle_layout()` switches between the two layouts. The
+equivalent commands are `:Terminaut layout float`, `:Terminaut layout
+horizontal`, and `:Terminaut layout` (or `:Terminaut layout cycle`) to cycle.
+Changes apply immediately when the panel is visible and take effect the next
+time it is shown otherwise.
+
+Change the sidebar position with
+`require("terminaut").set_sidebar_position("left")` or `"right"`, or call
+`require("terminaut").cycle_sidebar_position()` to switch between sides.
+`:Terminaut sidebar [left|right|cycle]` provides the same controls. Changes
+apply immediately when the panel is visible.
 
 Custom Keymaps ~
 
@@ -154,8 +182,12 @@ Each `keys` entry is `{ lhs, action, ...keymap_opts }`. Modes are `"n"`, `"t"`,
 or a list of those; the default is `"n"`. Mappings are silent unless `silent =
 false`. Set a default mapping to `false` to disable it.
 
-Actions are `"term_normal"`, `"hide"`, `"open_file"`, or a callback receiving
-`{ id, buf }`. Supported keymap options are `mode`, `desc`, `expr`, `silent`,
+Actions are `"term_normal"`, `"hide"`, `"open_file"`, `"nav_h"`, `"nav_j"`,
+`"nav_k"`, `"nav_l"`, or a callback receiving `{ id, buf }`. The `nav_*`
+actions pass the key through in a floating window and switch Neovim windows in
+a split. In normal mode, `nav_h`/`nav_l` navigate between the terminal and
+sidebar according to `sidebar.position`. They are available but not mapped by
+default. Supported keymap options are `mode`, `desc`, `expr`, `silent`,
 `nowait`, `remap`, and `replace_keycodes`.
 
 >lua
@@ -163,6 +195,7 @@ Actions are `"term_normal"`, `"hide"`, `"open_file"`, or a callback receiving
       keys = {
         hide = { "<leader>q", "hide", mode = "n" },
         open_file = false,
+        nav_h = { "<C-h>", "nav_h", mode = "t", expr = true },
         info = {
           "<F7>",
           function(ctx)
