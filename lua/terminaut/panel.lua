@@ -2,7 +2,7 @@ local Config = require("terminaut.config")
 local Terminal = require("terminaut.terminals")
 local M = {}
 local panel, sidebar, sidebar_buf, editor
-local float_zindex = 10
+local float_zindex = 50
 local hiding = false
 local restoring_panel = false
 local focus_generation = 0
