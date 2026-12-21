@@ -23,13 +23,23 @@ describe("config", function()
   end)
 
   it("accepts the floating layout and rejects unknown layouts", function()
-    assert.is_true(Terminaut.setup({ layout = "float" }))
+    assert.is_true(Terminaut.setup({ layout = "float", float = { width = 0.6, height = 12, border = "double" } }))
     assert.are.equal("float", Config.opts.layout)
+    assert.are.equal(0.6, Config.opts.float.width)
+    assert.are.equal(12, Config.opts.float.height)
+    assert.are.equal("double", Config.opts.float.border)
     local previous = Config.opts
-    local ok, message = Terminaut.setup({ layout = "vertical" })
-    assert.is_nil(ok)
-    assert.is_truthy(message:match("layout"))
-    assert.are.equal(previous, Config.opts)
+    for _, options in ipairs({
+      { layout = "vertical" },
+      { float = { width = 1.5 } },
+      { float = { height = 0 } },
+      { float = { border = "invalid" } },
+    }) do
+      local ok, message = Terminaut.setup(options)
+      assert.is_nil(ok)
+      assert.is_truthy(message:match("layout") or message:match("float"))
+      assert.are.equal(previous, Config.opts)
+    end
   end)
 
   it("keeps the previous configuration when validation fails", function()

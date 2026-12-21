@@ -10,6 +10,8 @@ local defaults = {
   height = 15,
   -- Layout used to display terminal sessions.
   layout = "horizontal",
+  -- Size and border of the floating terminal layout. Dimensions below 1 are proportions.
+  float = { width = 0.8, height = 0.8, border = "rounded" },
   -- Enter terminal mode when creating a terminal.
   start_insert = true,
   -- Enter terminal mode when focusing a running terminal.
@@ -206,6 +208,21 @@ function M.setup(opts)
   end
   if merged.layout ~= "horizontal" and merged.layout ~= "float" then
     return invalid("layout must be horizontal or float")
+  end
+  if type(merged.float) ~= "table" then
+    return invalid("float must be a table")
+  end
+  for _, dimension in ipairs({ "width", "height" }) do
+    local value = merged.float[dimension]
+    if type(value) ~= "number" or value <= 0 or (value >= 1 and value % 1 ~= 0) then
+      return invalid("float " .. dimension .. " must be a positive integer or proportion less than 1")
+    end
+  end
+  if
+    type(merged.float.border) ~= "string"
+    or not vim.tbl_contains({ "none", "single", "double", "rounded", "solid", "shadow" }, merged.float.border)
+  then
+    return invalid("float border must be none, single, double, rounded, solid, or shadow")
   end
   if
     type(merged.sidebar) ~= "table"

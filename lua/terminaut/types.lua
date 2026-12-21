@@ -8,6 +8,7 @@
 ---@class terminaut.Config
 ---@field height? integer Panel height
 ---@field layout? "horizontal"|"float" Panel layout
+---@field float? terminaut.FloatConfig Floating panel dimensions and border
 ---@field start_insert? boolean Enter terminal mode when creating a terminal
 ---@field auto_insert? boolean Enter terminal mode when focusing a running terminal
 ---@field auto_close? boolean Remove terminals when their process exits
@@ -22,6 +23,11 @@
 ---@class terminaut.SidebarConfig
 ---@field position? "left"|"right"
 ---@field width? integer
+
+---@class terminaut.FloatConfig
+---@field width? number Proportion below 1, otherwise an absolute cell width
+---@field height? number Proportion below 1, otherwise an absolute cell height
+---@field border? "none"|"single"|"double"|"rounded"|"solid"|"shadow"
 
 ---@class terminaut.ShellProfile
 ---@field name string Display name

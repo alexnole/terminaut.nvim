@@ -140,7 +140,12 @@ describe("terminal panel", function()
     assert.is_truthy(winbar.str:find(" 100% shell  ", 1, true))
   end)
   it("shows multiple terminals in a floating panel with the sidebar on the left", function()
-    Terminaut.setup({ shell = { "sh" }, auto_insert = false, layout = "float" })
+    Terminaut.setup({
+      shell = { "sh" },
+      auto_insert = false,
+      layout = "float",
+      float = { width = 0.6, height = 0.5, border = "double" },
+    })
     assert(Terminaut.create())
     local panel = vim.api.nvim_get_current_win()
     assert.are.equal("editor", vim.api.nvim_win_get_config(panel).relative)
@@ -151,6 +156,10 @@ describe("terminal panel", function()
     local sidebar_config = vim.api.nvim_win_get_config(sidebar)
     assert.are.equal("editor", panel_config.relative)
     assert.are.equal("editor", sidebar_config.relative)
+    assert.are.equal(8, #panel_config.border)
+    assert.are.equal("╔", panel_config.border[1])
+    assert.are.equal(math.floor((vim.o.columns - 4) * 0.6), panel_config.width + sidebar_config.width)
+    assert.are.equal(math.floor((vim.o.lines - vim.o.cmdheight - 4) * 0.5), panel_config.height)
     assert.is_true(sidebar_config.col < panel_config.col)
     assert(Terminaut.hide())
   end)

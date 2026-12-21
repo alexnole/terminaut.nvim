@@ -89,6 +89,11 @@ register commands.
 local defaults = {
   height = 15,
   layout = "horizontal",
+  float = {
+    width = 0.8,
+    height = 0.8,
+    border = "rounded",
+  },
   start_insert = true,
   auto_insert = true,
   auto_close = true,
@@ -113,9 +118,11 @@ local defaults = {
 ```
 
 Set `layout = "float"` to show the terminal in a centered floating window.
-When multiple terminals are open, the sidebar appears to the left of the
-terminal in the same floating layout. The sidebar remains hidden for a single
-terminal.
+`float.width` and `float.height` accept a proportion below `1` or an absolute
+cell size of `1` or greater. The window resizes with the editor and is bounded
+by the available screen size. `float.border` accepts `"none"`, `"single"`,
+`"double"`, `"rounded"`, `"solid"`, or `"shadow"`. When multiple terminals are
+open, the sidebar appears to the left; it remains hidden for a single terminal.
 
 `setup()` deep-merges user options with these defaults. It returns `true` on
 success or `nil, error` when validation fails; invalid options leave the
