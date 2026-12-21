@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/alexnole/terminaut.nvim/compare/v1.1.0...v1.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **panel:** raise floating window z-index ([81014cf](https://github.com/alexnole/terminaut.nvim/commit/81014cf2ea5334aea07398fa5f10df63b1cc85e8))
+
 ## [1.1.0](https://github.com/alexnole/terminaut.nvim/compare/v1.0.0...v1.1.0) (2026-12-21)
 
 
