@@ -15,6 +15,7 @@ describe(":Terminaut", function()
     assert.are.same({
       "close",
       "hide",
+      "layout",
       "move",
       "new",
       "rename",
@@ -65,5 +66,33 @@ describe(":Terminaut", function()
     assert.are_not.equal(-1, vim.fn.bufwinid(buf))
     vim.cmd("Terminaut toggle")
     assert.are.equal(-1, vim.fn.bufwinid(buf))
+  end)
+
+  it("cycles the layout through the interactive command", function()
+    assert.are.equal("horizontal", require("terminaut.config").opts.layout)
+    vim.cmd("Terminaut layout")
+    assert.are.equal("float", require("terminaut.config").opts.layout)
+    vim.cmd("Terminaut layout cycle")
+    assert.are.equal("horizontal", require("terminaut.config").opts.layout)
+  end)
+
+  it("changes the layout while the terminal panel is visible", function()
+    vim.cmd("Terminaut new")
+    local terminal_buf = Terminaut.list()[1].buf
+    vim.cmd("Terminaut layout float")
+    assert.are.equal("float", require("terminaut.config").opts.layout)
+    local windows = vim.fn.win_findbuf(terminal_buf)
+    local floating = false
+    for _, win in ipairs(windows) do
+      floating = floating or vim.api.nvim_win_get_config(win).relative == "editor"
+    end
+    assert.is_true(floating)
+    vim.cmd("Terminaut layout horizontal")
+    windows = vim.fn.win_findbuf(terminal_buf)
+    local split = false
+    for _, win in ipairs(windows) do
+      split = split or vim.api.nvim_win_get_config(win).relative == ""
+    end
+    assert.is_true(split)
   end)
 end)

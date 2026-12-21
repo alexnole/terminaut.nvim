@@ -20,6 +20,8 @@
 ---@class terminaut.ConfigResolved: terminaut.Config
 ---@field shell terminaut.Command
 
+---@alias terminaut.Layout "horizontal"|"float"
+
 ---@class terminaut.SidebarConfig
 ---@field position? "left"|"right"
 ---@field width? integer

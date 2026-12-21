@@ -42,6 +42,17 @@ M.show = Panel.show
 ---@return string? err
 M.hide = Panel.hide
 
+---@param layout "horizontal"|"float"
+---@return boolean? ok
+---@return string? err
+M.set_layout = Panel.set_layout
+
+---@return boolean? ok
+---@return string? err
+function M.cycle_layout()
+  return Panel.set_layout(Config.opts.layout == "horizontal" and "float" or "horizontal")
+end
+
 ---@param cmd? terminaut.Command
 ---@param opts? terminaut.CreateOpts
 ---@return boolean? ok

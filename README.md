@@ -128,6 +128,13 @@ open, the sidebar appears to the left; it remains hidden for a single terminal.
 success or `nil, error` when validation fails; invalid options leave the
 previous configuration unchanged.
 
+Change the layout during a session with `require("terminaut").set_layout("float")`
+or `set_layout("horizontal")`. `require("terminaut").cycle_layout()` switches
+between the two layouts. The equivalent commands are `:Terminaut layout float`,
+`:Terminaut layout horizontal`, and `:Terminaut layout` (or
+`:Terminaut layout cycle`) to cycle. Changes apply immediately when the panel is
+visible and take effect the next time it is shown otherwise.
+
 </details>
 
 <details>

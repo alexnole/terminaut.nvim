@@ -21,6 +21,16 @@ for _, action in ipairs({ "show", "hide", "toggle" }) do
   end
 end
 
+function handlers.layout(parts)
+  if #parts == 0 or (#parts == 1 and parts[1] == "cycle") then
+    return Terminaut.cycle_layout()
+  end
+  if #parts ~= 1 then
+    return nil, "usage: Terminaut layout [cycle|horizontal|float]"
+  end
+  return Terminaut.set_layout(parts[1])
+end
+
 function handlers.select(parts)
   local id = tonumber(parts[1])
   if not id or #parts ~= 1 then
@@ -108,12 +118,18 @@ function M.setup()
   end, {
     nargs = "*",
     complete = function(arglead, cmdline)
-      if #vim.split(vim.trim(cmdline), "%s+") <= 2 then
+      local words = vim.split(vim.trim(cmdline), "%s+")
+      if #words <= 2 then
         local commands = vim.tbl_keys(handlers)
         table.sort(commands)
         return vim.tbl_filter(function(item)
           return item:find("^" .. vim.pesc(arglead)) ~= nil
         end, commands)
+      end
+      if words[2] == "layout" and #words <= 3 then
+        return vim.tbl_filter(function(item)
+          return item:find("^" .. vim.pesc(arglead)) ~= nil
+        end, { "cycle", "float", "horizontal" })
       end
       return {}
     end,

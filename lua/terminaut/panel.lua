@@ -533,6 +533,32 @@ function M.is_focused()
   return valid(panel) and vim.api.nvim_get_current_win() == panel
 end
 
+function M.set_layout(layout)
+  if layout ~= "horizontal" and layout ~= "float" then
+    return nil, "layout must be horizontal or float"
+  end
+  if Config.opts.layout == layout then
+    return true
+  end
+  local visible = M.is_visible()
+  local focused = visible and M.is_focused()
+  local return_to = visible and not focused and vim.api.nvim_get_current_win() or nil
+  local previous = Config.opts.layout
+  Config.opts.layout = layout
+  if visible then
+    M.hide()
+    local ok, err = M.show()
+    if not ok then
+      Config.opts.layout = previous
+      return nil, err
+    end
+    if return_to and valid(return_to) then
+      vim.api.nvim_set_current_win(return_to)
+    end
+  end
+  return true
+end
+
 function M.hide()
   focus_generation = focus_generation + 1
   vim.on_key(nil, mouse_click_ns)
