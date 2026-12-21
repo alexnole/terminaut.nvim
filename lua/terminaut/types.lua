@@ -7,6 +7,7 @@
 ---@alias terminaut.KeyAction terminaut.KeyActionName|fun(ctx:terminaut.KeyContext)
 ---@class terminaut.Config
 ---@field height? integer Panel height
+---@field layout? "horizontal"|"float" Panel layout
 ---@field start_insert? boolean Enter terminal mode when creating a terminal
 ---@field auto_insert? boolean Enter terminal mode when focusing a running terminal
 ---@field auto_close? boolean Remove terminals when their process exits

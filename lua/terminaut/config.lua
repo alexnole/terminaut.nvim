@@ -8,6 +8,8 @@ local actions = { term_normal = true, hide = true, open_file = true }
 local defaults = {
   -- Height of the terminal panel.
   height = 15,
+  -- Layout used to display terminal sessions.
+  layout = "horizontal",
   -- Enter terminal mode when creating a terminal.
   start_insert = true,
   -- Enter terminal mode when focusing a running terminal.
@@ -201,6 +203,9 @@ function M.setup(opts)
   end
   if type(merged.height) ~= "number" or merged.height < 1 or merged.height % 1 ~= 0 then
     return invalid("height must be a positive integer")
+  end
+  if merged.layout ~= "horizontal" and merged.layout ~= "float" then
+    return invalid("layout must be horizontal or float")
   end
   if
     type(merged.sidebar) ~= "table"

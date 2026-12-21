@@ -88,6 +88,7 @@ register commands.
 ---@type terminaut.ConfigResolved
 local defaults = {
   height = 15,
+  layout = "horizontal",
   start_insert = true,
   auto_insert = true,
   auto_close = true,
@@ -110,6 +111,11 @@ local defaults = {
   },
 }
 ```
+
+Set `layout = "float"` to show the terminal in a centered floating window.
+When multiple terminals are open, the sidebar appears to the left of the
+terminal in the same floating layout. The sidebar remains hidden for a single
+terminal.
 
 `setup()` deep-merges user options with these defaults. It returns `true` on
 success or `nil, error` when validation fails; invalid options leave the

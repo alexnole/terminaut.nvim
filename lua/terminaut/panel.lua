@@ -19,6 +19,29 @@ local function close(win)
   end
 end
 
+local function position_floats()
+  if Config.opts.layout ~= "float" or not valid(panel) then
+    return
+  end
+  local columns, lines = vim.o.columns, vim.o.lines - vim.o.cmdheight
+  local height = math.min(Config.opts.height, math.max(1, lines - 4))
+  local total_width = math.min(math.max(20, math.floor(columns * 0.8)), math.max(1, columns - 4))
+  local sidebar_width = valid(sidebar) and math.min(Config.opts.sidebar.width, math.max(1, total_width - 1)) or 0
+  local terminal_width = math.max(1, total_width - sidebar_width)
+  local col = math.max(0, math.floor((columns - total_width) / 2))
+  local row = math.max(0, math.floor((lines - height) / 2))
+  pcall(vim.api.nvim_win_set_config, panel, {
+    relative = "editor", row = row, col = col + sidebar_width, width = terminal_width, height = height,
+    style = "minimal", border = "single", zindex = 50,
+  })
+  if valid(sidebar) then
+    pcall(vim.api.nvim_win_set_config, sidebar, {
+      relative = "editor", row = row, col = col, width = sidebar_width, height = height,
+      style = "minimal", border = "single", zindex = 51,
+    })
+  end
+end
+
 ---@param win integer
 local function clean_window(win)
   local wo = vim.wo[win]
@@ -242,6 +265,7 @@ function M.refresh()
       close(sidebar)
       sidebar, sidebar_buf = nil, nil
       hiding = false
+      position_floats()
       watch_windows()
     end
     local name = current.name:gsub("%%", "%%%%")
@@ -258,6 +282,7 @@ function M.refresh()
     vim.api.nvim_win_call(panel, create_sidebar)
     watch_windows()
   end
+  position_floats()
   local lines, selected = {}, 1
   for i, terminal in ipairs(terminals) do
     lines[i] = " " .. (terminal.icon or "") .. " " .. terminal.name .. (terminal.exited and " [exited]" or "")
@@ -273,9 +298,19 @@ end
 
 local function create_panel()
   editor = vim.api.nvim_get_current_win()
-  vim.cmd("botright " .. Config.opts.height .. "split")
-  panel = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(panel, Terminal.get(Terminal.current).buf)
+  if Config.opts.layout == "float" then
+    panel = vim.api.nvim_open_win(Terminal.get(Terminal.current).buf, true, {
+      relative = "editor", row = 0, col = 0,
+      width = math.max(1, math.floor(vim.o.columns * 0.8)),
+      height = math.min(Config.opts.height, math.max(1, vim.o.lines - vim.o.cmdheight - 4)),
+      style = "minimal", border = "single", zindex = 50,
+    })
+    position_floats()
+  else
+    vim.cmd("botright " .. Config.opts.height .. "split")
+    panel = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(panel, Terminal.get(Terminal.current).buf)
+  end
   clean_window(panel)
   vim.wo[panel].list = false
 end
@@ -356,9 +391,18 @@ create_sidebar = function()
   vim.bo[sidebar_buf].buftype = "nofile"
   vim.bo[sidebar_buf].swapfile = false
   vim.bo[sidebar_buf].filetype = "terminaut"
-  local side = Config.opts.sidebar.position == "left" and "leftabove" or "rightbelow"
-  vim.cmd(side .. " " .. Config.opts.sidebar.width .. "vsplit")
-  sidebar = vim.api.nvim_get_current_win()
+  if Config.opts.layout == "float" then
+    sidebar = vim.api.nvim_open_win(sidebar_buf, false, {
+      relative = "editor", row = 0, col = 0, width = Config.opts.sidebar.width,
+      height = math.min(Config.opts.height, math.max(1, vim.o.lines - vim.o.cmdheight - 4)),
+      style = "minimal", border = "single", zindex = 51,
+    })
+    position_floats()
+  else
+    local side = Config.opts.sidebar.position == "left" and "leftabove" or "rightbelow"
+    vim.cmd(side .. " " .. Config.opts.sidebar.width .. "vsplit")
+    sidebar = vim.api.nvim_get_current_win()
+  end
   vim.api.nvim_win_set_buf(sidebar, sidebar_buf)
   clean_window(sidebar)
   setup_sidebar_highlight()
@@ -380,6 +424,10 @@ watch_windows = function()
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = group,
     callback = setup_sidebar_highlight,
+  })
+  vim.api.nvim_create_autocmd("VimResized", {
+    group = group,
+    callback = position_floats,
   })
   local watched_panel = panel
   local windows = { tostring(panel) }
