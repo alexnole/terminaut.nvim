@@ -2,7 +2,15 @@ local M = {}
 
 local key_options =
   { mode = true, desc = true, expr = true, silent = true, nowait = true, remap = true, replace_keycodes = true }
-local actions = { term_normal = true, hide = true, open_file = true }
+local actions = {
+  term_normal = true,
+  hide = true,
+  open_file = true,
+  nav_h = true,
+  nav_j = true,
+  nav_k = true,
+  nav_l = true,
+}
 
 ---@type terminaut.ConfigResolved
 local defaults = {

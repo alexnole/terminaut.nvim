@@ -144,8 +144,11 @@ Each `keys` entry is `{ lhs, action, ...keymap_opts }`. Modes are `"n"`, `"t"`,
 or a list of those; the default is `"n"`. Mappings are silent unless
 `silent = false`. Set a default mapping to `false` to disable it.
 
-Actions are `"term_normal"`, `"hide"`, `"open_file"`, or a callback receiving
-`{ id, buf }`. Supported keymap options are `mode`, `desc`, `expr`, `silent`,
+Actions are `"term_normal"`, `"hide"`, `"open_file"`, `"nav_h"`, `"nav_j"`,
+`"nav_k"`, `"nav_l"`, or a callback receiving `{ id, buf }`. The `nav_*`
+actions pass the key through in a floating window and switch Neovim windows in
+a split. They are available but not mapped by default. Supported keymap options
+are `mode`, `desc`, `expr`, `silent`,
 `nowait`, `remap`, and `replace_keycodes`.
 
 ```lua
@@ -153,6 +156,7 @@ require("terminaut").setup({
   keys = {
     hide = { "<leader>q", "hide", mode = "n" },
     open_file = false,
+    nav_h = { "<C-h>", "nav_h", mode = "t", expr = true },
     info = {
       "<F7>",
       function(ctx)

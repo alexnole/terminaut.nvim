@@ -3,7 +3,7 @@
 ---@alias terminaut.Command string|string[]
 ---@alias terminaut.Environment table<string, string>
 ---@alias terminaut.KeyMode "n"|"t"
----@alias terminaut.KeyActionName "term_normal"|"hide"|"open_file"
+---@alias terminaut.KeyActionName "term_normal"|"hide"|"open_file"|"nav_h"|"nav_j"|"nav_k"|"nav_l"
 ---@alias terminaut.KeyAction terminaut.KeyActionName|fun(ctx:terminaut.KeyContext)
 ---@class terminaut.Config
 ---@field height? integer Panel height

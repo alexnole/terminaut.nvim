@@ -89,4 +89,21 @@ describe("config", function()
     local mappings = assert(Config.resolve_keys(Config.opts.keys))
     assert.are.equal(2, #mappings)
   end)
+
+  it("accepts navigation actions without enabling them by default", function()
+    Terminaut.setup()
+    assert.is_nil(Config.opts.keys.nav_h)
+    assert.is_nil(Config.opts.keys.nav_j)
+    assert.is_nil(Config.opts.keys.nav_k)
+    assert.is_nil(Config.opts.keys.nav_l)
+    assert.is_true(Terminaut.setup({
+      keys = {
+        nav_h = { "<C-h>", "nav_h", mode = "t", expr = true },
+        nav_j = { "<C-j>", "nav_j", mode = "t", expr = true },
+        nav_k = { "<C-k>", "nav_k", mode = "t", expr = true },
+        nav_l = { "<C-l>", "nav_l", mode = "t", expr = true },
+      },
+    }))
+    assert.are.equal(7, #assert(Config.resolve_keys(Config.opts.keys)))
+  end)
 end)

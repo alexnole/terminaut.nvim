@@ -23,6 +23,19 @@ function Actions.open_file()
   vim.cmd("TerminautOpenFile")
 end
 
+for direction in ("hjkl"):gmatch(".") do
+  local dir = direction
+  Actions["nav_" .. direction] = function()
+    if vim.api.nvim_win_get_config(0).relative ~= "" then
+      return "<C-" .. dir .. ">"
+    end
+    vim.schedule(function()
+      vim.cmd.wincmd(dir)
+    end)
+    return ""
+  end
+end
+
 ---@param terminal terminaut.Terminal
 function M.setup_terminal(terminal)
   local mappings = assert(Config.resolve_keys(Config.opts.keys))
