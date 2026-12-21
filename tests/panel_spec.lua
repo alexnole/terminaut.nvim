@@ -214,6 +214,18 @@ describe("terminal panel", function()
     assert.is_true(panel.is_visible())
   end)
 
+  it("hides the panel when q is pressed in the sidebar", function()
+    Terminaut.setup({ shell = { "sh" }, auto_insert = false })
+    assert(Terminaut.create())
+    assert(Terminaut.create())
+    local sidebar = assert(Support.sidebar())
+    vim.api.nvim_set_current_win(sidebar)
+    vim.api.nvim_feedkeys("q", "x", false)
+    assert.is_true(vim.wait(1000, function()
+      return not require("terminaut.panel").is_visible()
+    end))
+  end)
+
   it("uses the configured shell's icon or the generic icon", function()
     if vim.fn.has("win32") == 1 or vim.fn.exepath("bash") == "" then
       MiniTest.skip("requires a Unix bash executable")

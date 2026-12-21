@@ -200,6 +200,7 @@ local function setup_sidebar_keys(buf, win, select_sidebar_line)
     end)
   end, { buffer = buf, silent = true, desc = "Delete terminal" })
   vim.keymap.set("n", "<CR>", select_sidebar_line, { buffer = buf, silent = true, desc = "Select terminal" })
+  vim.keymap.set("n", "q", M.hide, { buffer = buf, silent = true, desc = "Hide the terminal panel" })
   vim.keymap.set("n", "<LeftMouse>", function()
     local mouse = vim.fn.getmousepos()
     if mouse.winid ~= win or mouse.line < 1 then
