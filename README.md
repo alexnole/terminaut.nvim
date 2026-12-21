@@ -136,6 +136,11 @@ between the two layouts. The equivalent commands are `:Terminaut layout float`,
 `:Terminaut layout cycle`) to cycle. Changes apply immediately when the panel is
 visible and take effect the next time it is shown otherwise.
 
+Change the sidebar position with `require("terminaut").set_sidebar_position("left")`
+or `"right"`, or call `require("terminaut").cycle_sidebar_position()` to switch
+between sides. `:Terminaut sidebar [left|right|cycle]` provides the same controls.
+Changes apply immediately when the panel is visible.
+
 </details>
 
 <details>

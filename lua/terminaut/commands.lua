@@ -31,6 +31,16 @@ function handlers.layout(parts)
   return Terminaut.set_layout(parts[1])
 end
 
+function handlers.sidebar(parts)
+  if #parts == 0 or (#parts == 1 and parts[1] == "cycle") then
+    return Terminaut.cycle_sidebar_position()
+  end
+  if #parts ~= 1 then
+    return nil, "usage: Terminaut sidebar [cycle|left|right]"
+  end
+  return Terminaut.set_sidebar_position(parts[1])
+end
+
 function handlers.select(parts)
   local id = tonumber(parts[1])
   if not id or #parts ~= 1 then
@@ -130,6 +140,11 @@ function M.setup()
         return vim.tbl_filter(function(item)
           return item:find("^" .. vim.pesc(arglead)) ~= nil
         end, { "cycle", "float", "horizontal" })
+      end
+      if words[2] == "sidebar" and #words <= 3 then
+        return vim.tbl_filter(function(item)
+          return item:find("^" .. vim.pesc(arglead)) ~= nil
+        end, { "cycle", "left", "right" })
       end
       return {}
     end,

@@ -53,6 +53,20 @@ function M.cycle_layout()
   return Panel.set_layout(Config.opts.layout == "horizontal" and "float" or "horizontal")
 end
 
+---@param position? "left"|"right"
+---@return boolean? ok
+---@return string? err
+function M.set_sidebar_position(position)
+  if position == nil then
+    position = Config.opts.sidebar.position == "left" and "right" or "left"
+  end
+  return Panel.set_sidebar_position(position)
+end
+
+function M.cycle_sidebar_position()
+  return M.set_sidebar_position()
+end
+
 ---@param cmd? terminaut.Command
 ---@param opts? terminaut.CreateOpts
 ---@return boolean? ok

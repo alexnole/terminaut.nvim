@@ -21,6 +21,7 @@ describe(":Terminaut", function()
       "rename",
       "select",
       "show",
+      "sidebar",
       "toggle",
     }, vim.fn.getcompletion("Terminaut ", "cmdline"))
   end)
@@ -74,6 +75,17 @@ describe(":Terminaut", function()
     assert.are.equal("float", require("terminaut.config").opts.layout)
     vim.cmd("Terminaut layout cycle")
     assert.are.equal("horizontal", require("terminaut.config").opts.layout)
+  end)
+
+  it("sets and cycles the sidebar position", function()
+    local config = require("terminaut.config")
+    assert.are.equal("right", config.opts.sidebar.position)
+    vim.cmd("Terminaut sidebar left")
+    assert.are.equal("left", config.opts.sidebar.position)
+    vim.cmd("Terminaut sidebar")
+    assert.are.equal("right", config.opts.sidebar.position)
+    vim.cmd("Terminaut sidebar cycle")
+    assert.are.equal("left", config.opts.sidebar.position)
   end)
 
   it("changes the layout while the terminal panel is visible", function()

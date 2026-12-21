@@ -597,6 +597,32 @@ function M.set_layout(layout)
   return true
 end
 
+function M.set_sidebar_position(position)
+  if position ~= "left" and position ~= "right" then
+    return nil, "sidebar position must be left or right"
+  end
+  if Config.opts.sidebar.position == position then
+    return true
+  end
+  local visible = M.is_visible()
+  local focused = visible and M.is_focused()
+  local return_to = visible and not focused and vim.api.nvim_get_current_win() or nil
+  local previous = Config.opts.sidebar.position
+  Config.opts.sidebar.position = position
+  if visible then
+    M.hide()
+    local ok, err = M.show()
+    if not ok then
+      Config.opts.sidebar.position = previous
+      return nil, err
+    end
+    if return_to and valid(return_to) then
+      vim.api.nvim_set_current_win(return_to)
+    end
+  end
+  return true
+end
+
 function M.hide()
   focus_generation = focus_generation + 1
   vim.on_key(nil, mouse_click_ns)
