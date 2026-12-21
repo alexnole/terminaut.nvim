@@ -15,9 +15,8 @@ Table of Contents                           *terminaut.nvim-table-of-contents*
 ==============================================================================
 1. terminaut.nvim                              *terminaut.nvim-terminaut.nvim*
 
-Keep your terminal sessions close, without tying them to a single split.
-Terminaut gives them a persistent home in Neovim, with a panel for switching
-between shells and project commands.
+Keep terminal sessions close without tying them to a single split. Terminaut
+provides a persistent panel for shells and project commands.
 
 
 FEATURES                              *terminaut.nvim-terminaut.nvim-features*
@@ -62,41 +61,45 @@ Add Terminaut to your lazy.nvim <https://github.com/folke/lazy.nvim> plugins:
 
 USAGE                                    *terminaut.nvim-terminaut.nvim-usage*
 
-Run `:Terminaut` to open or hide the panel. Terminals keep running while
-hidden; the last selected session is shown when you open it again.
+Run `:Terminaut` to show or hide the panel. Terminals keep running while
+hidden.
 
-With a single terminal, left-click `+` in the winbar to create another terminal
-with the configured shell, or right-click it to pick a shell profile. With
-several terminals, select one from the sidebar using `<CR>` or a double-click.
+With one terminal, click `+` in the winbar to create another or right-click it
+to pick a shell. With multiple terminals, select one from the sidebar with
+`<CR>` or a double-click.
 
 
 COMMANDS ~
 
-  -----------------------------------------------------------------------
-  Command                             Action
-  ----------------------------------- -----------------------------------
-  :Terminaut                          Toggle the panel.
+  ----------------------------------------------------------------------------------
+  Command                                        Action
+  ---------------------------------------------- -----------------------------------
+  :Terminaut                                     Toggle the panel.
 
-  :Terminaut new                      Create a terminal with the
-                                      configured shell.
+  :Terminaut new                                 Create a terminal with the
+                                                 configured shell.
 
-  :Terminaut show, hide, toggle       Control the panel.
+  :Terminaut show, hide, toggle                  Control the panel.
 
-  :Terminaut select {id}              Select a terminal by ID.
+  :Terminaut layout [horizontal\|float\|cycle]   Change or cycle the layout.
 
-  :Terminaut rename [id] {name}       Rename a terminal; defaults to the
-                                      current one.
+  :Terminaut sidebar [left\|right\|cycle]        Set or cycle the sidebar position.
 
-  :Terminaut close [id]               Close a terminal; defaults to the
-                                      current one.
+  :Terminaut select {id}                         Select a terminal by ID.
 
-  :Terminaut move {position}          Move the current terminal in the
-                                      list.
+  :Terminaut rename [id] {name}                  Rename a terminal; defaults to the
+                                                 current one.
 
-  :Terminaut move {id} {position}     Move a terminal in the list.
+  :Terminaut close [id]                          Close a terminal; defaults to the
+                                                 current one.
 
-  :TerminautOpenFile                  Open the file under the cursor.
-  -----------------------------------------------------------------------
+  :Terminaut move {position}                     Move the current terminal in the
+                                                 list.
+
+  :Terminaut move {id} {position}                Move a terminal in the list.
+
+  :TerminautOpenFile                             Open the file under the cursor.
+  ----------------------------------------------------------------------------------
 
 DEFAULT KEYMAPS ~
 
@@ -105,15 +108,14 @@ DEFAULT KEYMAPS ~
   Terminal   <Esc> twice   Leave terminal mode.
   Normal     q             Hide the panel.
   Normal     gf            Open the file under the cursor.
-The sidebar also has `a` (new terminal), `A` (pick a shell), `r` (rename), `d`
-(close), and `<CR>` (select). Closing asks for confirmation if a child process
-is running or cannot be checked.
+Sidebar keys: `a` (new), `A` (pick shell), `r` (rename), `d` (close), and
+`<CR>` (select). Closing prompts if a child process is running or cannot be
+checked.
 
 
 CONFIGURATION                    *terminaut.nvim-terminaut.nvim-configuration*
 
-Call `require("terminaut").setup(opts)` during startup to apply options and
-register commands.
+Call `require("terminaut").setup(opts)` during startup.
 
 Default Settings ~
 
@@ -150,31 +152,17 @@ Default Settings ~
     }
 <
 
-Set `layout = "float"` to show the terminal in a centered floating window.
-`float.width` and `float.height` accept a proportion below `1` or an absolute
-cell size of `1` or greater. The window resizes with the editor and is bounded
-by the available screen size. `float.border` accepts `"none"`, `"single"`,
-`"double"`, `"rounded"`, `"solid"`, or `"shadow"`. When multiple terminals are
-open, the sidebar follows `sidebar.position` in both layouts; it remains hidden
-for a single terminal.
+Set `layout = "float"` for a centered floating window. Float dimensions below
+`1` are proportions; values of `1` or greater are cell sizes. The sidebar is
+shown only when multiple terminals are open and follows `sidebar.position`.
 
-`setup()` deep-merges user options with these defaults. It returns `true` on
-success or `nil, error` when validation fails; invalid options leave the
-previous configuration unchanged.
+`setup()` merges options with the defaults. It returns `true` or `nil, error`;
+invalid options leave the previous configuration unchanged.
 
-Change the layout during a session with
-`require("terminaut").set_layout("float")` or `set_layout("horizontal")`.
-`require("terminaut").cycle_layout()` switches between the two layouts. The
-equivalent commands are `:Terminaut layout float`, `:Terminaut layout
-horizontal`, and `:Terminaut layout` (or `:Terminaut layout cycle`) to cycle.
-Changes apply immediately when the panel is visible and take effect the next
-time it is shown otherwise.
-
-Change the sidebar position with
-`require("terminaut").set_sidebar_position("left")` or `"right"`, or call
-`require("terminaut").cycle_sidebar_position()` to switch between sides.
-`:Terminaut sidebar [left|right|cycle]` provides the same controls. Changes
-apply immediately when the panel is visible.
+Use `set_layout("horizontal"|"float")` and
+`set_sidebar_position("left"|"right")` to change the visible panel immediately.
+`cycle_layout()` and `cycle_sidebar_position()` switch between the available
+choices.
 
 Custom Keymaps ~
 
@@ -210,9 +198,9 @@ default. Supported keymap options are `mode`, `desc`, `expr`, `silent`,
 
 Shell Profiles ~
 
-The picker combines available built-in shells with configured profiles.
-Unavailable built-in executables are skipped; a profile with the same name
-replaces the existing entry.
+The picker combines installed built-in shells with configured profiles.
+Unavailable shells are skipped; custom profiles replace entries with the same
+name.
 
   -----------------------------------------------------------------------
   Platform                            Detected profiles
@@ -230,8 +218,7 @@ replaces the existing entry.
                                       internal WSL distributions are
                                       excluded.
   -----------------------------------------------------------------------
-Custom profiles accept `cmd` or `path`, with optional `args`, `env`, and
-`icon`. Arguments are appended to the command.
+Profiles accept `cmd` or `path`, plus optional `args`, `env`, and `icon`.
 
 >lua
     require("terminaut").setup({
@@ -248,16 +235,13 @@ Custom profiles accept `cmd` or `path`, with optional `args`, `env`, and
 <
 
 Process names follow the foreground process on Linux and macOS. On Windows they
-are inferred from the process tree and may reflect a background process.
-Detection depends on available operating-system facilities and installed
-shells.
+come from the process tree and may name a background process.
 
 Per-terminal Options ~
 
-`create()`, `toggle()`, and `focus()` accept `terminaut.CreateOpts`. The
-`start_insert`, `auto_insert`, and `auto_close` options override their global
-settings for the new terminal. Options are captured at creation; later
-`setup()` calls affect new terminals only.
+`create()`, `toggle()`, and `focus()` accept `terminaut.CreateOpts`.
+Per-terminal `start_insert`, `auto_insert`, and `auto_close` override the
+defaults and are captured when the terminal is created.
 
 >lua
     ---@type terminaut.CreateOpts
@@ -282,7 +266,7 @@ LUA API                                *terminaut.nvim-terminaut.nvim-lua-api*
 
 QUICK START ~
 
-Focus the project shell, creating it if no matching session exists:
+Focus the project shell, creating it if needed:
 
 >lua
     local terminaut = require("terminaut")
@@ -302,18 +286,14 @@ API Reference ~
   -----------------------------------------------------------------------
   Signature                           Return
   ----------------------------------- -----------------------------------
-  setup(opts?)                        opts: terminaut.Config; true or
-                                      nil, error
+  setup(opts?)                        true or nil, error
 
-  create(cmd?, opts?)                 cmd: terminaut.Command,
-                                      opts: terminaut.CreateOpts; id or
-                                      nil, error
+  create(cmd?, opts?)                 id or nil, error
 
   show() / hide()                     true or nil, error
 
-  toggle(cmd?, opts?) /               cmd: terminaut.Command,
-  focus(cmd?, opts?)                  opts: terminaut.CreateOpts; true or
-                                      nil, error
+  toggle(cmd?, opts?) /               true or nil, error
+  focus(cmd?, opts?)
 
   select(id) / close(id)              id: integer; true or nil, error
 
@@ -322,6 +302,11 @@ API Reference ~
 
   move(id, position)                  id: integer, position: integer;
                                       true or nil, error
+
+  set_layout(layout) / cycle_layout() true or nil, error
+
+  set_sidebar_position(position?) /   true or nil, error
+  cycle_sidebar_position()
 
   list()                              terminaut.TerminalInfo[] snapshots
 
@@ -339,8 +324,7 @@ terminal is already selected and the panel is visible. `focus()` focuses the
 current terminal (creating one if needed), and hides it only if it already has
 focus. With arguments, it focuses the matching or newly created terminal.
 
-`list()` returns snapshots; editing them does not change Terminaut’s state.
-Each item has this shape:
+`list()` returns snapshots; editing them does not change state:
 
 >lua
     ---@class terminaut.TerminalInfo
@@ -355,8 +339,8 @@ Each item has this shape:
     ---@field status? integer
 <
 
-Operations return `nil, error` on failure rather than notifying. Interactive
-commands and UI actions display errors to the user.
+API operations return `nil, error` on failure. Commands and UI actions display
+errors.
 
 **Create a named session and handle errors:**
 
