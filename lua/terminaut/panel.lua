@@ -33,11 +33,12 @@ local function position_floats()
   local height = float_size(Config.opts.float.height, available_height)
   local total_width = float_size(Config.opts.float.width, available_width)
   local sidebar_width = valid(sidebar) and math.min(Config.opts.sidebar.width, math.max(1, total_width - 1)) or 0
-  local terminal_width = math.max(1, total_width - sidebar_width)
+  local separator = sidebar_width > 0 and 1 or 0
+  local terminal_width = math.max(1, total_width - sidebar_width - separator)
   local col = math.max(0, math.floor((columns - total_width) / 2))
   local row = math.max(0, math.floor((lines - height) / 2))
   pcall(vim.api.nvim_win_set_config, panel, {
-    relative = "editor", row = row, col = col + sidebar_width, width = terminal_width, height = height,
+    relative = "editor", row = row, col = col + sidebar_width + separator, width = terminal_width, height = height,
     style = "minimal", border = Config.opts.float.border, zindex = 50,
   })
   if valid(sidebar) then
