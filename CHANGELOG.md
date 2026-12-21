@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.1.0](https://github.com/alexnole/terminaut.nvim/compare/v1.0.0...v1.1.0) (2026-12-21)
+
+
+### Features
+
+* add configurable floating terminal layout ([665c0fd](https://github.com/alexnole/terminaut.nvim/commit/665c0fddab93ce38208c6b737018818feb64ae0b))
+* add connected borders to floating terminal layout ([cf2c20d](https://github.com/alexnole/terminaut.nvim/commit/cf2c20d8fdd300362effc6a5ea66a75e76e1dcbf))
+* add floating terminal layout ([8560a76](https://github.com/alexnole/terminaut.nvim/commit/8560a761294efdac93f20ed6fd3306d06ec271e7))
+* add interactive layout switching ([27ff53d](https://github.com/alexnole/terminaut.nvim/commit/27ff53dc1242cdfbe9deab00e260094f70b1dcb8))
+* **keys:** add navigation actions for floating windows ([18b906a](https://github.com/alexnole/terminaut.nvim/commit/18b906aec84f9e3b652b77d7bef1003b5267a07a))
+* **panel:** support sidebar position and floating navigation ([72778ae](https://github.com/alexnole/terminaut.nvim/commit/72778ae1e47247643864a2efa7f309aa990d74ad))
+* **sidebar:** add position API and cycling ([913f5b3](https://github.com/alexnole/terminaut.nvim/commit/913f5b3654738796eea065558b622cb0f0139b32))
+* **sidebar:** hide panel with q ([a371d13](https://github.com/alexnole/terminaut.nvim/commit/a371d13cdfef1341e76ef1ef57a8b5806144f004))
+
+
+### Bug Fixes
+
+* add separator between floating terminal and sidebar ([63993b5](https://github.com/alexnole/terminaut.nvim/commit/63993b5027e018e3433f01e7c738aee920e76bad))
+* **panel:** align floating sidebar border junctions ([6ae7322](https://github.com/alexnole/terminaut.nvim/commit/6ae7322ae672a92f955b4a53a4c8ce225c42e6e5))
+* **panel:** keep floating panels below other windows ([9479086](https://github.com/alexnole/terminaut.nvim/commit/9479086789504e1d50fbd529d3e27b625e44d4dc))
+
 ## 1.0.0 (2026-12-07)
 
 
